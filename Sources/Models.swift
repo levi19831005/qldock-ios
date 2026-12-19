@@ -57,6 +57,13 @@ func formatBytes(_ value: Double) -> String {
     return "\(Int(value)) B"
 }
 
+func formatEpochMs(_ ms: Double) -> String {
+    let date = Date(timeIntervalSince1970: ms / 1000)
+    let f = DateFormatter()
+    f.dateFormat = "yyyy-MM-dd HH:mm"
+    return f.string(from: date)
+}
+
 // MARK: - 服务器
 
 struct ServerConfig: Codable, Identifiable, Equatable {
@@ -173,31 +180,37 @@ struct ScriptFile: Identifiable {
     var mtime: String
 
     init(json: [String: Any], parentPath: String) {
-        let rawName = J.str(J.first(json, ["name", "filename", "fileName"]))
-        let rawPath = J.str(J.first(json, ["path", "fullPath", "full_path"]))
-        let resolvedName = rawName.isEmpty ? (rawPath as NSString).lastPathComponent : rawName
+        // 青龙面板 /api/scripts 返回 IFile：{ title, key, type: "directory"|"file", parent, createTime, size?, children? }
+        let rawTitle = J.str(J.first(json, ["title", "name", "filename", "fileName", "file", "label", "scriptName", "text"]))
+        let rawKey = J.str(J.first(json, ["key", "path", "fullPath", "full_path", "file"]))
+        let resolvedName = rawTitle.isEmpty ? (rawKey as NSString).lastPathComponent : rawTitle
         name = resolvedName
 
-        let dirFlag = J.first(json, ["isDir", "is_dir", "directory"])
         let type = J.str(json["type"]).lowercased()
-        if let b = dirFlag as? Bool {
+        if let b = J.first(json, ["isDir", "is_dir"]) as? Bool {
             isDir = b
-        } else if let s = dirFlag as? String {
-            isDir = (s == "true" || s == "1" || s == "directory" || s == "dir")
-        } else if let n = dirFlag as? NSNumber {
-            isDir = n.boolValue
+        } else if let b = J.first(json, ["isDir", "is_dir"]) as? NSNumber {
+            isDir = b.boolValue
         } else {
-            isDir = (type == "directory" || type == "dir" || type == "folder" || type == "1") || rawName.hasSuffix("/")
+            isDir = (type == "directory" || type == "dir" || type == "folder" || type == "1")
+                || rawKey.hasSuffix("/") || json["children"] != nil
         }
-        if json["children"] != nil { isDir = true }
 
         size = J.int(json["size"])
-        mtime = J.str(J.first(json, ["mtime", "updatedAt", "createdAt"]))
+        if let ct = J.first(json, ["createTime", "createdAt", "mtime", "updatedAt"]) {
+            if let n = ct as? NSNumber, n.doubleValue > 1_000_000_000_000 {
+                mtime = formatEpochMs(n.doubleValue)
+            } else {
+                mtime = J.str(ct)
+            }
+        } else {
+            mtime = ""
+        }
 
-        if rawPath.isEmpty {
+        if rawKey.isEmpty {
             path = parentPath.isEmpty ? resolvedName : parentPath + "/" + resolvedName
         } else {
-            path = rawPath
+            path = rawKey
         }
     }
 }
@@ -251,15 +264,18 @@ enum DashboardParser {
     static func metrics(from value: Any) -> [Metric] {
         let dict = J.dict(value)
         guard !dict.isEmpty else { return [] }
+        // 青龙 /api/dashboard/overview 实际字段：
+        // { total, enabled, disabled, todayRuns, todaySuccess, todayFail, successRate, avgTime(ms) }
         let table: [(keys: [String], title: String, icon: String, kind: String)] = [
-            (["totalTasks", "totalTask", "totalCount", "taskCount", "total"], "任务总数", "clock.fill", "int"),
-            (["runningTasks", "runningCount", "running"], "运行中", "bolt.fill", "int"),
-            (["successCount", "successTasks", "success"], "成功", "checkmark.circle.fill", "int"),
-            (["failCount", "failedTasks", "failed", "fail"], "失败", "xmark.octagon.fill", "int"),
+            (["total", "totalTasks", "totalTask", "totalCount", "taskCount"], "任务总数", "clock.fill", "int"),
+            (["enabled", "enabledCount"], "已启用", "play.circle.fill", "int"),
+            (["disabled", "disabledCount"], "已禁用", "pause.circle.fill", "int"),
+            (["todayRuns", "runningTasks", "runningCount"], "今日运行", "bolt.fill", "int"),
+            (["todaySuccess", "successCount", "successTasks", "success"], "今日成功", "checkmark.circle.fill", "int"),
+            (["todayFail", "failCount", "failedTasks", "failed", "fail"], "今日失败", "xmark.octagon.fill", "int"),
             (["successRate"], "成功率", "percent", "percent"),
-            (["avgTime"], "平均耗时", "timer", "duration"),
-            (["maxTime"], "最长耗时", "timer.square", "duration"),
-            (["idleTasks", "idle"], "空闲任务", "moon.zzz.fill", "int")
+            (["avgTime"], "平均耗时", "timer", "msduration"),
+            (["maxTime"], "最长耗时", "timer.square", "msduration")
         ]
         var out: [Metric] = []
         for row in table {
@@ -270,8 +286,8 @@ enum DashboardParser {
             switch row.kind {
             case "percent":
                 text = String(format: "%.1f%%", num <= 1.0 ? num * 100 : num)
-            case "duration":
-                text = formatDuration(num)
+            case "msduration":
+                text = formatDuration(num / 1000)
             default:
                 text = "\(J.int(v))"
             }
@@ -299,21 +315,36 @@ enum DashboardParser {
             let num = J.double(cpu)
             out.append(Metric(title: "CPU", value: String(format: "%.1f%%", num <= 1.0 ? num * 100 : num), icon: "cpu"))
         }
+        if let cpus = J.first(d, ["cpus", "cores"]) {
+            out.append(Metric(title: "CPU 核心", value: "\(J.int(cpus)) 核", icon: "cpu"))
+        }
+        // 青龙 /api/dashboard/system 实际字段：{ platform, uptime, memTotal, memFree, memUsagePercent, heapUsed, heapTotal, loadAvg, cpus }
         let memTotal = J.double(J.first(d, ["memTotal", "mem_total", "memoryTotal"]))
-        let memUsed = J.double(J.first(d, ["memUsed", "mem_used", "memoryUsed", "mem"]))
+        let memFree = J.double(J.first(d, ["memFree", "mem_free", "memoryFree"]))
+        let memUsedRaw = J.double(J.first(d, ["memUsed", "mem_used", "memoryUsed", "mem"]))
+        let memUsed = memUsedRaw > 0 ? memUsedRaw : (memTotal > 0 && memFree > 0 ? memTotal - memFree : 0)
         if memTotal > 0 {
-            out.append(Metric(title: "内存", value: "\(formatBytes(memUsed))/\(formatBytes(memTotal))", icon: "memorychip"))
+            let pct = J.str(J.first(d, ["memUsagePercent", "memUsage", "mem_usage_percent"]))
+            let value = pct.isEmpty
+                ? "\(formatBytes(memUsed))/\(formatBytes(memTotal))"
+                : "\(formatBytes(memUsed))/\(formatBytes(memTotal)) (\(pct)%)"
+            out.append(Metric(title: "内存", value: value, icon: "memorychip"))
         } else if memUsed > 0 {
             out.append(Metric(title: "内存", value: formatBytes(memUsed), icon: "memorychip"))
+        }
+        let heapUsed = J.double(J.first(d, ["heapUsed", "heap_used"]))
+        let heapTotal = J.double(J.first(d, ["heapTotal", "heap_total"]))
+        if heapTotal > 0 {
+            out.append(Metric(title: "面板堆内存", value: "\(Int(heapUsed))/\(Int(heapTotal)) MB", icon: "memorychip"))
         }
         if let disk = J.first(d, ["disk", "diskUsage", "disk_usage"]) {
             let num = J.double(disk)
             out.append(Metric(title: "磁盘", value: num > 100 ? formatBytes(num) : String(format: "%.1f%%", num <= 1.0 ? num * 100 : num), icon: "internaldrive"))
         }
         if let uptime = J.first(d, ["uptime", "upTime"]) {
-            out.append(Metric(title: "运行时长", value: formatDuration(J.double(uptime)), icon: "clock.arrow.circlepath"))
+            out.append(Metric(title: "面板运行时长", value: formatDuration(J.double(uptime)), icon: "clock.arrow.circlepath"))
         }
-        if let load = J.first(d, ["load1", "load", "loadAvg", "load_avg"]) {
+        if let load = J.first(d, ["loadAvg", "load1", "load", "load_avg"]) {
             let text: String
             if let arr = load as? [Any] {
                 text = arr.map { String(format: "%.2f", J.double($0)) }.joined(separator: " / ")
@@ -368,6 +399,56 @@ enum DashboardParser {
             let name = J.str(J.first(d, ["name", "taskName", "command", "cmd"]))
             let detail = J.str(J.first(d, ["command", "cmd", "schedule", "pid", "status"]))
             return RunningTask(name: name.isEmpty ? "任务" : name, detail: detail)
+        }
+    }
+
+    static func rows(from value: Any, keys: [String] = ["data", "list", "items", "ranks", "labels"]) -> [[String: Any]] {
+        var arr: [Any] = []
+        if let a = value as? [Any] {
+            arr = a
+        } else {
+            let d = J.dict(value)
+            arr = J.arr(J.first(d, keys))
+            if arr.isEmpty && !d.isEmpty { arr = [d] }
+        }
+        return arr.map { J.dict($0) }.filter { !$0.isEmpty }
+    }
+
+    /// /api/dashboard/top-time: [{ rank, name, avgTime(ms), maxTime(ms) }]
+    static func topTime(from value: Any) -> [RankItem] {
+        rows(from: value).compactMap { d in
+            let name = J.str(J.first(d, ["name", "taskName", "title", "command"]))
+            if name.isEmpty { return nil }
+            let avg = J.double(J.first(d, ["avgTime", "avg_time"]))
+            let maxT = J.double(J.first(d, ["maxTime", "max_time"]))
+            var parts: [String] = []
+            if avg > 0 { parts.append("均 " + formatDuration(avg / 1000)) }
+            if maxT > 0 { parts.append("最长 " + formatDuration(maxT / 1000)) }
+            return RankItem(name: name, value: parts.isEmpty ? "—" : parts.joined(separator: " · "))
+        }
+    }
+
+    /// /api/dashboard/top-count: [{ rank, name, runCount, avgTime, successRate }]
+    static func topCount(from value: Any) -> [RankItem] {
+        rows(from: value).compactMap { d in
+            let name = J.str(J.first(d, ["name", "taskName", "title", "command"]))
+            if name.isEmpty { return nil }
+            let runs = J.int(J.first(d, ["runCount", "run_count", "count", "total"]))
+            let rate = J.str(J.first(d, ["successRate", "success_rate"]))
+            var parts = ["\(runs) 次"]
+            if !rate.isEmpty { parts.append("成功率 " + rate + "%") }
+            return RankItem(name: name, value: parts.joined(separator: " · "))
+        }
+    }
+
+    /// /api/dashboard/labels: [{ label, count, todayRuns, successRate, avgTime }]
+    static func labels(from value: Any) -> [RankItem] {
+        rows(from: value).compactMap { d in
+            let name = J.str(J.first(d, ["label", "name", "title"]))
+            if name.isEmpty { return nil }
+            let count = J.int(J.first(d, ["count", "total"]))
+            let runs = J.int(J.first(d, ["todayRuns", "runs"]))
+            return RankItem(name: name, value: "\(count) 个任务 · 今日 \(runs) 次")
         }
     }
 

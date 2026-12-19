@@ -281,9 +281,6 @@ struct LogListView: View {
                                     .foregroundColor(QLTheme.title)
                                     .lineLimit(1)
                                 Spacer()
-                                Image(systemName: "chevron.right")
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundColor(QLTheme.hint)
                             }
                             .padding(.vertical, 11)
                             .padding(.horizontal, 12)

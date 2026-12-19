@@ -61,17 +61,16 @@ struct ScriptListView: View {
         }
         .confirmationDialog("添加脚本", isPresented: $showAddMenu, titleVisibility: .visible) {
             Button("新建空白脚本") { showNew = true }
-            Button("从本地文件导入") { showFileImporter = true }
+            Button("从本地文件导入") { openFileImporterSoon() }
             Button("从网络地址导入") { showRemote = true }
             Button("新建文件夹") { showFolder = true }
             Button("取消", role: .cancel) {}
         }
         .sheet(isPresented: $showNew) {
             NavigationView {
-                ScriptEditorView(directory: path, file: nil)
+                ScriptEditorView(directory: path, file: nil, onDone: { Task { await load() } })
             }
             .environmentObject(app)
-            .onDismiss { Task { await load() } }
         }
         .sheet(isPresented: $showRemote) {
             NavigationView {
@@ -127,6 +126,13 @@ struct ScriptListView: View {
         .cornerRadius(10)
     }
 
+    /// 关闭弹窗后再弹出文件选择器，避免两个系统弹窗同时出现
+    private func openFileImporterSoon() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            showFileImporter = true
+        }
+    }
+
     @MainActor
     private func handleFileImport(_ result: Result<[URL], Error>) async {
         do {
@@ -162,6 +168,7 @@ struct ScriptEditorView: View {
     @Environment(\.dismiss) private var dismiss
     let directory: String
     let file: ScriptFile?
+    var onDone: () -> Void = {}
 
     @State private var filename = ""
     @State private var content = ""
@@ -243,6 +250,7 @@ struct ScriptEditorView: View {
         let name = isNew ? filename.trimmingCharacters(in: .whitespaces) : (file?.name ?? "")
         do {
             try await app.api.saveScript(directory: directory, filename: name, content: content)
+            onDone()
             dismiss()
         } catch {
             if case APIError.unauthorized = error { app.sessionExpired() }

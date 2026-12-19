@@ -6,7 +6,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 APP_NAME="QLDock"
 BUNDLE_ID="${BUNDLE_ID:-com.qinglongwu.dock.ios.native}"
-VERSION="${VERSION:-1.0.51}"
+VERSION="${VERSION:-3.0.0}"
 BUILD_NUMBER="${BUILD_NUMBER:-1}"
 MIN_IOS="${MIN_IOS:-15.0}"
 OUT_DIR="$ROOT/build"
@@ -35,9 +35,14 @@ sed -e "s/__BUNDLE_ID__/$BUNDLE_ID/g" \
     -e "s/__EXECUTABLE__/$APP_NAME/g" \
     "$ROOT/Resources/Info.plist" > "$APP_DIR/Info.plist"
 
-echo "==> 拷贝图标"
+echo "==> 拷贝 App 图标"
 cp "$ROOT"/Resources/AppIcon60x60@2x.png "$APP_DIR/"
 cp "$ROOT"/Resources/AppIcon60x60@3x.png "$APP_DIR/"
+cp "$ROOT"/Resources/AppIcon76x76@2x.png "$APP_DIR/" 2>/dev/null || true
+cp "$ROOT"/Resources/AppIcon83.5x83.5@2x.png "$APP_DIR/" 2>/dev/null || true
+
+echo "==> 拷贝底部标签图标（打平到 .app 根目录，运行时用 UIImage 加载）"
+cp "$ROOT"/Resources/icons/*.png "$APP_DIR/"
 
 echo "==> ad-hoc 签名（TrollStore 安装时会用 ldid 重签）"
 if command -v codesign >/dev/null 2>&1; then

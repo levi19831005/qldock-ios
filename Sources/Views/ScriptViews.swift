@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct ScriptListView: View {
     @EnvironmentObject var app: AppState
@@ -8,7 +9,12 @@ struct ScriptListView: View {
     @State private var items: [ScriptFile] = []
     @State private var loading = false
     @State private var errorText: String?
+    @State private var showAddMenu = false
     @State private var showNew = false
+    @State private var showRemote = false
+    @State private var showFolder = false
+    @State private var showFileImporter = false
+    @State private var uploadMessage: String?
 
     var body: some View {
         Group {
@@ -50,14 +56,45 @@ struct ScriptListView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
-                Button { showNew = true } label: { Image(systemName: "plus") }
+                Button { showAddMenu = true } label: { Image(systemName: "plus") }
             }
+        }
+        .confirmationDialog("添加脚本", isPresented: $showAddMenu, titleVisibility: .visible) {
+            Button("新建空白脚本") { showNew = true }
+            Button("从本地文件导入") { showFileImporter = true }
+            Button("从网络地址导入") { showRemote = true }
+            Button("新建文件夹") { showFolder = true }
+            Button("取消", role: .cancel) {}
         }
         .sheet(isPresented: $showNew) {
             NavigationView {
                 ScriptEditorView(directory: path, file: nil)
             }
             .environmentObject(app)
+            .onDismiss { Task { await load() } }
+        }
+        .sheet(isPresented: $showRemote) {
+            NavigationView {
+                ScriptRemoteImportView(directory: path, onDone: { Task { await load() } })
+            }
+            .environmentObject(app)
+        }
+        .sheet(isPresented: $showFolder) {
+            NavigationView {
+                ScriptNewFolderView(directory: path, onDone: { Task { await load() } })
+            }
+            .environmentObject(app)
+        }
+        .fileImporter(isPresented: $showFileImporter,
+                      allowedContentTypes: [.item],
+                      allowsMultipleSelection: false) { result in
+            Task { await handleFileImport(result) }
+        }
+        .alert("导入结果", isPresented: Binding(get: { uploadMessage != nil },
+                                              set: { if !$0 { uploadMessage = nil } })) {
+            Button("好", role: .cancel) { uploadMessage = nil }
+        } message: {
+            Text(uploadMessage ?? "")
         }
         .refreshable { await load() }
         .task { await load() }
@@ -83,14 +120,26 @@ struct ScriptListView: View {
                 }
             }
             Spacer(minLength: 0)
-            Image(systemName: "chevron.right")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundColor(QLTheme.hint)
         }
         .padding(.vertical, 11)
         .padding(.horizontal, 12)
         .background(QLTheme.cardBackground)
         .cornerRadius(10)
+    }
+
+    @MainActor
+    private func handleFileImport(_ result: Result<[URL], Error>) async {
+        do {
+            let urls = try result.get()
+            guard let url = urls.first else { return }
+            let (data, name) = try LocalFileReader.read(url)
+            let targetName = name.isEmpty ? "uploaded_script.js" : name
+            try await app.api.importScriptFile(directory: path, filename: targetName, data: data)
+            uploadMessage = "已导入 \(targetName)"
+            await load()
+        } catch {
+            uploadMessage = "导入失败：\(error.localizedDescription)"
+        }
     }
 
     @MainActor

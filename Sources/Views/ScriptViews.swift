@@ -11,45 +11,38 @@ struct ScriptListView: View {
     @State private var showNew = false
 
     var body: some View {
-        List {
+        Group {
             if let errorText = errorText {
-                Section { ErrorBanner(text: errorText) }
+                ErrorBanner(text: errorText)
+                    .padding(.horizontal, 15)
+                    .padding(.top, 8)
             }
-
-            Section(footer: Text(path.isEmpty ? "根目录：脚本默认目录" : "当前目录：\(path)")) {
-                if loading && items.isEmpty {
-                    LoadingRow()
-                } else if items.isEmpty {
-                    EmptyHint(icon: "doc.text", text: "这个目录是空的")
-                } else {
+            if loading && items.isEmpty {
+                LoadingRow()
+            } else if items.isEmpty {
+                EmptyHint(icon: "doc.text", text: "这个目录是空的")
+            } else {
+                List {
                     ForEach(items) { item in
                         if item.isDir {
                             NavigationLink(destination: ScriptListView(path: item.path, title: item.name)) {
-                                HStack(spacing: 8) {
-                                    Image(systemName: "folder.fill").foregroundColor(.yellow)
-                                    Text(item.name).font(.subheadline)
-                                }
+                                row(item, isDir: true)
                             }
                         } else {
                             NavigationLink(destination: ScriptEditorView(directory: path, file: item)) {
-                                HStack(spacing: 8) {
-                                    Image(systemName: "doc.text").foregroundColor(.blue)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(item.name).font(.subheadline).lineLimit(1)
-                                        if !item.mtime.isEmpty {
-                                            Text(formatTime(item.mtime))
-                                                .font(.caption2)
-                                                .foregroundColor(.secondary)
-                                        }
-                                    }
-                                }
+                                row(item, isDir: false)
                             }
                         }
+                        .listRowInsets(EdgeInsets(top: 6, leading: 15, bottom: 6, trailing: 15))
+                        .listRowBackground(Color.white)
+                        .listRowSeparatorTint(QLTheme.separator)
                     }
                 }
+                .listStyle(.plain)
+                .background(QLTheme.pageBackground)
             }
         }
-        .listStyle(.insetGrouped)
+        .background(QLTheme.pageBackground)
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -65,6 +58,36 @@ struct ScriptListView: View {
         }
         .refreshable { await load() }
         .task { await load() }
+    }
+
+    private func row(_ item: ScriptFile, isDir: Bool) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: isDir ? "folder.fill" : "doc.text")
+                .foregroundColor(isDir ? QLTheme.warning : QLTheme.primary)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.name)
+                    .font(.system(size: 15))
+                    .foregroundColor(QLTheme.title)
+                    .lineLimit(1)
+                if !item.mtime.isEmpty {
+                    Text(item.mtime)
+                        .font(.caption2)
+                        .foregroundColor(QLTheme.desc)
+                } else if !isDir && item.size > 0 {
+                    Text(formatBytes(Double(item.size)))
+                        .font(.caption2)
+                        .foregroundColor(QLTheme.desc)
+                }
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(QLTheme.hint)
+        }
+        .padding(.vertical, 11)
+        .padding(.horizontal, 12)
+        .background(QLTheme.cardBackground)
+        .cornerRadius(10)
     }
 
     @MainActor
@@ -112,7 +135,7 @@ struct ScriptEditorView: View {
             } else {
                 if isNew {
                     HStack(spacing: 8) {
-                        Text("文件名").foregroundColor(.secondary)
+                        Text("文件名").foregroundColor(QLTheme.desc)
                         TextField("如 demo.js", text: $filename)
                             .autocapitalization(.none)
                             .disableAutocorrection(true)
@@ -129,6 +152,7 @@ struct ScriptEditorView: View {
                     .padding(.horizontal, 6)
             }
         }
+        .background(QLTheme.pageBackground)
         .navigationTitle(isNew ? "新建脚本" : (file?.name ?? "脚本"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

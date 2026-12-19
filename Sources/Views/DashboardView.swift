@@ -136,13 +136,13 @@ struct DashboardView: View {
             d.running = DashboardParser.running(from: runtime)
         }
         if let topTime = try? await api.dashboard("top-time") {
-            d.topTime = DashboardParser.rank(from: topTime, valueKeys: ["avgTime", "maxTime", "time", "value", "total", "count"])
+            d.topTime = DashboardParser.topTime(from: topTime)
         }
         if let topCount = try? await api.dashboard("top-count") {
-            d.topCount = DashboardParser.rank(from: topCount, valueKeys: ["count", "total", "value", "successCount", "failCount"])
+            d.topCount = DashboardParser.topCount(from: topCount)
         }
         if let labels = try? await api.dashboard("labels") {
-            d.labels = DashboardParser.rank(from: labels, valueKeys: ["count", "total", "value"])
+            d.labels = DashboardParser.labels(from: labels)
         }
 
         if d.metrics.isEmpty {

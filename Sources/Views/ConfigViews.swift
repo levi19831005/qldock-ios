@@ -24,9 +24,6 @@ struct ConfigFilesView: View {
                                     .font(.system(size: 15))
                                     .foregroundColor(QLTheme.title)
                                 Spacer()
-                                Image(systemName: "chevron.right")
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundColor(QLTheme.hint)
                             }
                             .padding(.vertical, 11)
                             .padding(.horizontal, 12)

@@ -3,6 +3,7 @@ import Foundation
 enum APIError: LocalizedError {
     case invalidURL
     case unauthorized
+    case twoFactorRequired
     case server(code: Int, message: String)
     case http(Int, String)
     case network(String)
@@ -14,6 +15,8 @@ enum APIError: LocalizedError {
             return "面板地址无效"
         case .unauthorized:
             return "登录已过期，请重新登录"
+        case .twoFactorRequired:
+            return "该账号已开启两步验证，请输入 6 位动态码"
         case .server(let code, let message):
             return message.isEmpty ? "请求失败 (code \(code))" : message
         case .http(let status, let text):
@@ -78,7 +81,7 @@ final class APIClient {
 
     func request(_ method: String, _ path: String,
                  query: [String: String] = [:],
-                 body: [String: Any]? = nil) async throws -> Any {
+                 body: Any? = nil) async throws -> Any {
         let url = try makeURL(path, query: query)
         var req = URLRequest(url: url)
         req.httpMethod = method
@@ -111,6 +114,7 @@ final class APIClient {
         if let dict = json as? [String: Any] {
             let code = J.int(dict["code"])
             if code == 401 { throw APIError.unauthorized }
+            if code == 420 { throw APIError.twoFactorRequired }
             if code == 0 || (code >= 200 && code < 300) {
                 return dict["data"] ?? [:]
             }
@@ -135,7 +139,7 @@ final class APIClient {
     }
 
     func twoFactorLogin(username: String, password: String, code: String) async throws -> [String: Any] {
-        let data = try await request("POST", "api/user/two-factor/login",
+        let data = try await request("PUT", "api/user/two-factor/login",
                                      body: ["username": username, "password": password, "code": code])
         return J.dict(data)
     }
@@ -171,12 +175,12 @@ final class APIClient {
     }
 
     func cronAction(_ action: String, ids: [Int]) async throws {
-        _ = try await request("PUT", "api/crons/\(action)", body: ["id": ids])
+        // 青龙 /api/crons/{run,stop,enable,disable,pin,unpin} 的 body 是纯数字数组
+        _ = try await request("PUT", "api/crons/\(action)", body: ids)
     }
 
     func createCron(name: String, command: String, schedule: String, labels: [String]) async throws {
-        var body: [String: Any] = ["name": name, "command": command, "schedule": schedule, "labels": labels]
-        if schedule.isEmpty { body["schedule"] = "" }
+        let body: [String: Any] = ["name": name, "command": command, "schedule": schedule, "labels": labels]
         _ = try await request("POST", "api/crons", body: body)
     }
 
@@ -187,7 +191,7 @@ final class APIClient {
     }
 
     func deleteCrons(ids: [Int]) async throws {
-        _ = try await request("DELETE", "api/crons", body: ["id": ids])
+        _ = try await request("DELETE", "api/crons", body: ids)
     }
 
     func fetchCronLog(id: Int) async throws -> String {
@@ -214,21 +218,22 @@ final class APIClient {
     func saveEnv(_ env: EnvVar) async throws {
         if env.id > 0 {
             _ = try await request("PUT", "api/envs", body: [
-                "id": env.id, "name": env.name, "value": env.value, "remarks": env.remarks
+                "id": env.id, "name": env.name, "value": env.value, "remarks": env.remarks, "labels": env.labels
             ])
         } else {
-            _ = try await request("POST", "api/envs", body: [
-                "name": env.name, "value": env.value, "remarks": env.remarks
-            ])
+            // 青龙 POST /api/envs 的 body 是数组：[{ name, value, remarks, labels }]
+            _ = try await request("POST", "api/envs", body: [[
+                "name": env.name, "value": env.value, "remarks": env.remarks, "labels": env.labels
+            ]])
         }
     }
 
     func envAction(_ action: String, ids: [Int]) async throws {
-        _ = try await request("PUT", "api/envs/\(action)", body: ["id": ids])
+        _ = try await request("PUT", "api/envs/\(action)", body: ids)
     }
 
     func deleteEnvs(ids: [Int]) async throws {
-        _ = try await request("DELETE", "api/envs", body: ["id": ids])
+        _ = try await request("DELETE", "api/envs", body: ids)
     }
 
     // MARK: - 脚本
@@ -244,12 +249,12 @@ final class APIClient {
         return list.map { ScriptFile(json: J.dict($0), parentPath: path) }
     }
 
-    /// 不同版本对 detail 参数要求不同，依次尝试 path=完整路径 / path+file / path+filename。
+    /// 青龙：GET /api/scripts/detail?path=<相对目录>&file=<文件名> → data 为文件内容字符串。
     func fetchScriptContent(directory: String, filename: String, fullPath: String) async throws -> String {
         let attempts: [[String: String]] = [
-            ["path": fullPath],
             ["path": directory, "file": filename],
-            ["path": directory, "filename": filename]
+            ["path": directory, "filename": filename],
+            ["path": fullPath]
         ]
         var lastError: Error = APIError.server(code: 400, message: "读取脚本失败")
         for q in attempts {

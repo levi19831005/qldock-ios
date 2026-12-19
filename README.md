@@ -1,77 +1,91 @@
-# 青龙助手 iOS 原生复刻（SwiftUI，TrollStore IPA）
+# 青龙 · iOS 原生复刻（SwiftUI，TrollStore IPA）
 
-按 Android 版 **青龙助手 1.0.51（com.qinglongwu.dock）** 的界面与功能，用 SwiftUI 原生复刻的 iOS 客户端。
+参照旧版 **青龙客户端 3.0.0**（`work.newtab.ql`，上游 `ayoulx/qinglong-app`）的界面重做，并新增 **仪表盘** 标签页。
 通过 GitHub Actions 的 macOS runner 编译成未签名 arm64 IPA，TrollStore 安装。**不需要 Mac。**
 
-> 和 `trollstore-qlwrapper/` 的区别：那个是 WKWebView 套壳；这个是原生 SwiftUI 界面，直接调青龙面板 `api/*` 接口。
+> 旧客户端因面板接口迭代已不可用；本工程直接对接青龙面板当前版本的 `api/*`。
 
-## 功能对照（Android 版 → iOS 原生版）
+## 底部标签（与旧版一致 + 新增仪表盘）
 
-| 模块 | 接口（取自 APK dex） | 已实现 |
+| 标签 | 说明 | 图标 |
 |---|---|---|
-| 登录 / 2FA | `POST api/user/login`、`POST api/user/two-factor/login`、`GET api/user`、`POST api/user/logout` | ✅ 账号密码登录、6 位动态码、记住密码（钥匙串） |
-| 多服务器 | 本地保存 + 自动切换 | ✅ 服务器列表、切换、删除、添加（登录并保存） |
-| 仪表盘 | `api/dashboard/overview`、`system`、`trend`、`runtime`、`top-time`、`top-count`、`labels`（旧版回退 `api/system` + `api/crons`） | ✅ 概况卡片、系统资源、7 日趋势柱状图、运行中任务、排行、标签统计 |
-| 定时任务 | `api/crons`（GET/POST/PUT/DELETE）、`api/crons/{id}`、`api/crons/{id}/log`、`run`/`stop`/`enable`/`disable`/`pin`/`unpin` | ✅ 列表、搜索、新建、编辑、删除、启停、运行/停止、置顶、日志、常用 Cron 预设 |
-| 环境变量 | `api/envs`、`api/envs/enable`、`disable`、`DELETE api/envs` | ✅ 列表、搜索、新增、编辑（名称/值/备注）、启停、删除 |
-| 脚本 | `api/scripts`、`api/scripts/detail` | ✅ 目录浏览、源码查看/编辑、保存、新建文件 |
-| 我的 | — | ✅ 当前连接、服务器管理、退出登录、关于 |
-| 安全 | — | ✅ Token/密码存系统钥匙串（Keychain）、ATS 放行局域网 http、自签 https 证书放行（仅当前面板主机） |
+| 仪表盘 | **新增**：今日概况、近 7 日趋势、耗时/次数排行、标签统计、运行中任务、系统资源 | 新绘制 `icon_dashboard(_checked).png` |
+| 定时任务 | 列表、搜索、新建/编辑、启停、运行/停止、置顶、删除、任务日志 | 取自旧客户端 `icon_cron*.png` |
+| 环境变量 | 列表、搜索、新增/编辑、启停、删除 | 取自旧客户端 `icon_env*.png` |
+| 配置文件 | 面板 `/ql/config` 目录文件查看与编辑保存 | 取自旧客户端 `icon_file*.png` |
+| 我的 | 账号信息、仪表盘入口、功能宫格（脚本/依赖/订阅/日志/登录日志）、多账号、关于 | 取自旧客户端 `icon_other*.png` |
 
-## 构建：方式一（GitHub Actions，无需 Mac）
+## 视觉对齐旧客户端
 
-1. 新建一个 GitHub 仓库（私有也行），把 **`trollstore-qldock-native/` 整个目录** 推到仓库根目录（保持目录名不变；工作流路径是 `trollstore-qldock-native/**`）。
-2. 打开仓库 → **Actions** → 左侧选 **build-native-ipa** → **Run workflow** → Run。
-3. 等 2~4 分钟，点进这次运行 → 页面底部 **Artifacts** → 下载 **QLDock-native-ipa**（zip，解压得 `QLDock.ipa`）。
+- 主题色 `#20B54F`，AppBar 渐变 `#5DD16F → #099657`（含返回按钮与标题栏）
+- 底栏未选中图标灰 `#BABABA`、选中绿 `#33B363`，文字 11pt
+- 页面底色 `#F5F5F5`、卡片白底圆角 10、分割线 `#E0E0E0`、正文 `#1A1A1A`、次要文字 `#B3B3B3`
+- 状态色沿用旧客户端：危险 `#EA4D3E`、警告 `#F19A39`、次要 `#5D5E70`、紫 `#A356D6`
 
-命令行等价操作：
+## 应用图标与名称
+
+- 图标：`D:/workbuddy数据存放/2026-12-19-20-32-49/青龙图标B_透明.png`（2048×2048 透明底）→ iOS 不允许 alpha，按图内深蓝底 `#1E227D` 合成，输出 120/180/76/167/1024 各尺寸
+- 应用名：**青龙**（`CFBundleDisplayName` / `CFBundleName`）
+
+## 接口对照（取自面板 master 分支源码）
+
+| 模块 | 接口 |
+|---|---|
+| 登录 / 2FA | `POST api/user/login`（2FA 账号返回 `code 420`）、`PUT api/user/two-factor/login`、`GET api/user`、`POST api/user/logout` |
+| 定时任务 | `api/crons`（GET/POST/PUT/DELETE）、`api/crons/{id}`、`api/crons/{id}/log`、`api/crons/{run,stop,enable,disable,pin,unpin}`（body 为纯数字数组） |
+| 环境变量 | `api/envs`（POST body 为数组）、`api/envs/{enable,disable}`、`DELETE api/envs` |
+| 配置文件 | `GET api/configs/files`、`GET api/configs/detail?path=`、`POST api/configs/save` |
+| 脚本 | `GET api/scripts`、`GET api/scripts/detail?path=&file=`、`POST api/scripts` |
+| 依赖 | `api/dependencies`、`api/dependencies/reinstall` |
+| 订阅 | `api/subscriptions`、`api/subscriptions/{run,stop,enable,disable}` |
+| 日志 | `GET api/logs`、`GET api/logs/detail?path=&file=`、`GET api/user/login-log` |
+| 仪表盘 | `api/dashboard/{overview,trend,top-time,top-count,runtime,labels,system}`（旧面板自动回退到任务统计） |
+
+## 构建：GitHub Actions（无需 Mac）
+
+1. 仓库 → **Actions** → **build-native-ipa** → **Run workflow**
+2. 运行结束 → 页面底部 **Artifacts** 下载 `QLDock-native-ipa` → 解压得 `build/QLDock.ipa`
+
+命令行等价：
 
 ```bash
-cd trollstore-qldock-native
-git init && git add . && git commit -m "native qldock"
-git branch -M main
-git remote add origin https://github.com/<USER>/<REPO>.git
-git push -u origin main
 gh workflow run build-native-ipa -R <USER>/<REPO> --ref main
 gh run download -R <USER>/<REPO> -n QLDock-native-ipa -D out
 ```
 
 ## 安装（TrollStore）
 
-1. 把 `QLDock.ipa` 传到手机（AirDrop / iCloud / Filza / 局域网 HTTP）。
-2. TrollStore → `+` → 选 `QLDock.ipa`；或在「文件」里长按 IPA → 共享 → TrollStore。
-3. 打开「青龙助手」→ 填面板地址（如 `http://192.168.1.10:5700`）+ 账号密码 → 登录。
-4. 首次访问局域网会弹「本地网络」权限，允许即可。
+1. `QLDock.ipa` 传到 iPhone（AirDrop / iCloud / Filza / 局域网 HTTP）
+2. TrollStore → `+` → 选择 IPA；或「文件」里长按 IPA → 共享 → TrollStore
+3. 打开「青龙」→ 允许本地网络 → 填面板地址（如 `http://192.168.1.10:5700`）+ 账号密码
 
-TrollStore 支持范围以你设备系统为准（TrollStore 2 主要覆盖 iOS 14.0–16.6.1 / 17.0，视设备而定）；本工程最低 iOS 15.0。
+bundle id `com.qinglongwu.dock.ios.native`，arm64，最低 iOS 15.0。
 
 ## 目录结构
 
 ```
-trollstore-qldock-native/
-├─ Sources/
-│  ├─ main.swift / AppDelegate.swift      # UIKit 入口 + UIHostingController
-│  ├─ Models.swift                        # Cron / EnvVar / ScriptFile / 仪表盘模型 + JSON 容错解析
-│  ├─ APIClient.swift                     # 青龙 API 客户端（async/await，自签证书放行）
-│  ├─ AppState.swift                      # 登录态、多服务器、Keychain 凭据
-│  ├─ KeychainStore.swift                 # 钥匙串封装
-│  └─ Views/
-│     ├─ RootView.swift / LoginView.swift
-│     ├─ DashboardView.swift
-│     ├─ CronViews.swift                  # 列表 / 详情 / 编辑 / 日志
-│     ├─ EnvViews.swift
-│     ├─ ScriptViews.swift
-│     ├─ SettingsView.swift
-│     └─ Components.swift
-├─ Resources/Info.plist、AppIcon*.png
-├─ build_unsigned_ipa.sh                  # swiftc 直接编译 arm64 + 打包 IPA
-└─ .github/workflows/build-ipa.yml        # macos-14 runner 自动构建
+Sources/
+├─ main.swift / AppDelegate.swift      UIKit 入口 + 绿色渐变导航栏外观
+├─ Theme.swift                         配色、图标加载、QLCard 组件
+├─ Models.swift                        Cron / EnvVar / ScriptFile / 仪表盘模型与容错解析
+├─ APIClient.swift                     青龙 API 客户端（async/await，自签证书放行）
+├─ AppState.swift                      登录态、多服务器、Keychain 凭据
+├─ KeychainStore.swift                 钥匙串封装
+└─ Views/
+   ├─ RootView.swift                   底部标签 + 五个页面
+   ├─ Components.swift                 搜索框、标签栏、卡片、状态标签
+   ├─ DashboardView.swift              仪表盘
+   ├─ CronViews.swift / EnvViews.swift / ConfigViews.swift
+   ├─ ExtraViews.swift                 依赖 / 订阅 / 日志 / 登录日志
+   ├─ ScriptViews.swift / OtherView.swift / LoginView.swift
+Resources/Info.plist、AppIcon*.png、icons/*.png
+build_unsigned_ipa.sh                  swiftc 直接编译 arm64 + 打包 IPA
+.github/workflows/build-ipa.yml        macos-latest runner 自动构建
 ```
 
-## 说明与已知边界
+## 已知边界
 
-- 接口路径与字段名来自对 Android 版 APK dex 的静态提取（`api/*`、`isDisabled`、`isPinned`、`labels`、`twoFactorActivated`、`successRate`、`lanUrl` 等）以及青龙面板 2.x 的公开 API 约定；解析层对字段做了多别名容错，缺字段不会崩。
-- 仪表盘 `api/dashboard/*` 与 `api/scripts/detail` 属于较新面板版本接口：旧面板会自动回退（仪表盘用任务列表统计；脚本详情按 `path` / `path+file` / `path+filename` 三种参数依次尝试）。
-- 登录两步验证按 `twoFactorActivated` 判断并调用 `api/user/two-factor/login`（body: `username`/`password`/`code`）；若你的面板版本字段不同，改 `AppState.login` 里的判断即可。
-- 未实现：推送渠道配置、OpenAPI 应用管理、系统设置/日志中心、订阅管理、依赖管理、IP 黑名单等（Android 版有，但属于二级功能；需要的话按同样方式加页面即可）。
-- **构建状态**：本机为 Windows，无 `swiftc`，Swift 代码未在本地编译；已做括号配平与 iOS 15 API 检查。真正的编译在 GitHub Actions 的 macOS runner 上完成，若 CI 报错把日志贴回来即可修。
+- 未实现：通知渠道配置、OpenAPI 应用管理、面板系统日志中心、订阅新建/编辑表单（可查看与运行）
+- 仪表盘依赖 `api/dashboard/*`（面板 2.22+）；旧面板自动回退为任务统计视图
+- 令牌与密码存于系统钥匙串（`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`）
+- 未在真机验证：构建与产物结构已校验（Mach-O arm64、Info.plist、图标资源齐全），实机交互需安装后确认

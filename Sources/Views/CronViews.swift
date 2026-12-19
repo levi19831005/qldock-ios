@@ -377,6 +377,22 @@ struct CronEditorView: View {
     let cron: Cron?
     let onDone: () -> Void
 
+    private struct CronPreset: Identifiable {
+        let id = UUID()
+        let title: String
+        let value: String
+    }
+
+    private let cronPresets: [CronPreset] = [
+        CronPreset(title: "每分钟", value: "* * * * *"),
+        CronPreset(title: "每 5 分钟", value: "*/5 * * * *"),
+        CronPreset(title: "每 30 分钟", value: "*/30 * * * *"),
+        CronPreset(title: "每小时", value: "0 * * * *"),
+        CronPreset(title: "每天 8 点", value: "0 8 * * *"),
+        CronPreset(title: "每周一 0 点", value: "0 0 * * 1"),
+        CronPreset(title: "每月 1 号 0 点", value: "0 0 1 * *")
+    ]
+
     @State private var name = ""
     @State private var command = ""
     @State private var schedule = ""
@@ -412,15 +428,12 @@ struct CronEditorView: View {
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundColor(QLTheme.title)
                             .padding(.bottom, 8)
-                        ForEach(["每分钟": "* * * * *", "每 5 分钟": "*/5 * * * *",
-                                 "每 30 分钟": "*/30 * * * *", "每小时": "0 * * * *",
-                                 "每天 8 点": "0 8 * * *", "每周一 0 点": "0 0 * * 1",
-                                 "每月 1 号 0 点": "0 0 1 * *"], id: \.self) { item in
+                        ForEach(cronPresets, id: \.title) { item in
                             Button {
                                 schedule = item.value
                             } label: {
                                 HStack {
-                                    Text(item.key).font(.system(size: 15)).foregroundColor(QLTheme.title)
+                                    Text(item.title).font(.system(size: 15)).foregroundColor(QLTheme.title)
                                     Spacer()
                                     Text(item.value)
                                         .font(.system(size: 13, design: .monospaced))

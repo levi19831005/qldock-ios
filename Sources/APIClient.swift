@@ -280,6 +280,69 @@ final class APIClient {
         ])
     }
 
+    /// 导入本地文件到脚本目录：
+    ///  - 文本文件走 POST api/scripts（filename/path/content），兼容各版本面板
+    ///  - 二进制文件走 multipart 上传（字段 file），仅新面板支持
+    func importScriptFile(directory: String, filename: String, data: Data) async throws {
+        if let text = String(data: data, encoding: .utf8), !text.contains("\0") {
+            try await saveScript(directory: directory, filename: filename, content: text)
+            return
+        }
+        try await uploadScriptFile(directory: directory, filename: filename, data: data)
+    }
+
+    /// 上传本地文件到脚本目录（multipart/form-data，字段名 file）
+    func uploadScriptFile(directory: String, filename: String, data: Data, mimeType: String = "application/octet-stream") async throws {
+        let boundary = "----QLDockBoundary\(UUID().uuidString)"
+        var body = Data()
+        func appendField(_ name: String, _ value: String) {
+            body.append("--\(boundary)\r\n".data(using: .utf8)!)
+            body.append("Content-Disposition: form-data; name=\"\(name)\"\r\n\r\n".data(using: .utf8)!)
+            body.append("\(value)\r\n".data(using: .utf8)!)
+        }
+        appendField("filename", filename)
+        appendField("path", directory)
+        body.append("--\(boundary)\r\n".data(using: .utf8)!)
+        body.append("Content-Disposition: form-data; name=\"file\"; filename=\"\(filename)\"\r\n".data(using: .utf8)!)
+        body.append("Content-Type: \(mimeType)\r\n\r\n".data(using: .utf8)!)
+        body.append(data)
+        body.append("\r\n--\(boundary)--\r\n".data(using: .utf8)!)
+
+        var req = URLRequest(url: try makeURL("api/scripts", query: [:]))
+        req.httpMethod = "POST"
+        req.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        if let token = token, !token.isEmpty {
+            req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        req.httpBody = body
+
+        let result: Data
+        let response: URLResponse
+        do {
+            (result, response) = try await session.data(for: req)
+        } catch {
+            throw APIError.network(error.localizedDescription)
+        }
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if status == 401 { throw APIError.unauthorized }
+        if let dict = (try? JSONSerialization.jsonObject(with: result)) as? [String: Any] {
+            let code = J.int(dict["code"])
+            if code == 401 { throw APIError.unauthorized }
+            if code >= 200 && code < 300 { return }
+            throw APIError.server(code: code, message: J.str(dict["message"]))
+        }
+        if status >= 400 {
+            throw APIError.http(status, String(data: result, encoding: .utf8) ?? "")
+        }
+    }
+
+    /// 新建目录（面板 api/scripts 的 directory 字段）
+    func createScriptDirectory(directory: String, name: String) async throws {
+        _ = try await request("POST", "api/scripts", body: [
+            "filename": name, "path": directory, "directory": name
+        ])
+    }
+
     // MARK: - 配置文件（面板 /ql/config 目录）
 
     /// GET /api/configs/files → [{ title, value }]

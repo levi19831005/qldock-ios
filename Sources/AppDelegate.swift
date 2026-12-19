@@ -30,12 +30,10 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         ]
         appearance.largeTitleTextAttributes = [
             .foregroundColor: UIColor.white,
-            .font: UDFont.systemFont(ofSize: 17, weight: .semibold)
+            .font: UIFont.systemFont(ofSize: 17, weight: .semibold)
         ]
         appearance.backButtonAppearance = UIBarButtonItemAppearance(style: .plain)
         appearance.backButtonAppearance.normal.titleTextAttributes = [.foregroundColor: UIColor.white]
-        appearance.backButtonAppearance.normal.backgroundColor = .clear
-        appearance.iconColor = .white
 
         let proxy = UINavigationBar.appearance()
         proxy.standardAppearance = appearance

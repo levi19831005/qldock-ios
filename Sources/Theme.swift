@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import UIKit
 
 /// 青龙助手配色（对齐旧版青龙客户端 3.0.0 / 上游 ayoulx/qinglong-app）
@@ -111,15 +112,19 @@ struct QLIcon: View {
 struct QLCard<Content: View>: View {
     var padding: CGFloat = 0
     var radius: CGFloat = 10
-    @ViewBuilder var content: Content
+    private let content: Content
+
+    init(padding: CGFloat = 0, radius: CGFloat = 10, @ViewBuilder content: () -> Content) {
+        self.padding = padding
+        self.radius = radius
+        self.content = content()
+    }
 
     var body: some View {
-        VStack(spacing: 0) {
-            content
-        }
-        .padding(padding)
-        .background(QLTheme.cardBackground)
-        .cornerRadius(radius)
+        content
+            .padding(padding)
+            .background(QLTheme.cardBackground)
+            .cornerRadius(radius)
     }
 }
 

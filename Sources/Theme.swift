@@ -94,6 +94,7 @@ struct QLIcon: View {
     let fallback: String
     var size: CGFloat = 22
 
+    @ViewBuilder
     var body: some View {
         if let image = QLImage.load(name) {
             Image(uiImage: image)

@@ -28,14 +28,17 @@ struct ScriptListView: View {
                             NavigationLink(destination: ScriptListView(path: item.path, title: item.name)) {
                                 row(item, isDir: true)
                             }
+                            .listRowInsets(EdgeInsets(top: 6, leading: 15, bottom: 6, trailing: 15))
+                            .listRowBackground(Color.white)
+                            .listRowSeparatorTint(QLTheme.separator)
                         } else {
                             NavigationLink(destination: ScriptEditorView(directory: path, file: item)) {
                                 row(item, isDir: false)
                             }
+                            .listRowInsets(EdgeInsets(top: 6, leading: 15, bottom: 6, trailing: 15))
+                            .listRowBackground(Color.white)
+                            .listRowSeparatorTint(QLTheme.separator)
                         }
-                        .listRowInsets(EdgeInsets(top: 6, leading: 15, bottom: 6, trailing: 15))
-                        .listRowBackground(Color.white)
-                        .listRowSeparatorTint(QLTheme.separator)
                     }
                 }
                 .listStyle(.plain)

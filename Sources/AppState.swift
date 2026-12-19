@@ -142,6 +142,11 @@ final class AppState: ObservableObject {
             try await finishLogin(client: c, res: res, address: normalized, username: username,
                                   password: password, remember: remember, serverName: serverName)
             return true
+        } catch APIError.twoFactorRequired {
+            // 青龙登录接口对开启 2FA 的账号返回 code=420，此时需要再提交 6 位动态码
+            twoFactorRequired = true
+            loginError = nil
+            return false
         } catch {
             if case APIError.unauthorized = error {
                 loginError = "账号或密码错误，或需要动态码"

@@ -280,6 +280,142 @@ final class APIClient {
         ])
     }
 
+    // MARK: - 配置文件（面板 /ql/config 目录）
+
+    /// GET /api/configs/files → [{ title, value }]
+    func fetchConfigFiles() async throws -> [String] {
+        let data = try await request("GET", "api/configs/files")
+        let list: [Any]
+        if let dict = data as? [String: Any] {
+            list = J.arr(J.first(dict, ["data", "list", "items"]))
+        } else {
+            list = J.arr(data)
+        }
+        return list.map { J.str(J.first(J.dict($0), ["title", "value", "name", "file"])) }
+            .filter { !$0.isEmpty }
+    }
+
+    /// GET /api/configs/detail?path=<文件名> → 文件内容（部分版本用 file 参数）
+    func fetchConfigContent(path: String) async throws -> String {
+        let attempts: [[String: String]] = [
+            ["path": path],
+            ["file": path],
+            ["path": path, "file": path]
+        ]
+        var lastError: Error = APIError.server(code: 400, message: "读取配置文件失败")
+        for q in attempts {
+            do {
+                let data = try await request("GET", "api/configs/detail", query: q)
+                if let s = data as? String { return s }
+                let d = J.dict(data)
+                if let s = J.first(d, ["content", "data", "text"]) as? String { return s }
+                if data is [String: Any] { return "" }
+            } catch let e as APIError {
+                if case .unauthorized = e { throw e }
+                lastError = e
+            } catch {
+                lastError = error
+            }
+        }
+        throw lastError
+    }
+
+    /// POST /api/configs/save  body: { name, content }
+    func saveConfig(name: String, content: String) async throws {
+        _ = try await request("POST", "api/configs/save", body: ["name": name, "content": content])
+    }
+
+    // MARK: - 依赖
+
+    func fetchDependencies(search: String = "") async throws -> [Dependency] {
+        let data = try await request("GET", "api/dependencies", query: ["searchValue": search])
+        let list: [Any]
+        if let dict = data as? [String: Any] {
+            list = J.arr(J.first(dict, ["data", "list", "items"]))
+        } else {
+            list = J.arr(data)
+        }
+        return list.map { Dependency(json: J.dict($0)) }
+    }
+
+    func deleteDependencies(ids: [Int]) async throws {
+        _ = try await request("DELETE", "api/dependencies", body: ids)
+    }
+
+    func reinstallDependencies(ids: [Int]) async throws {
+        _ = try await request("PUT", "api/dependencies/reinstall", body: ids)
+    }
+
+    // MARK: - 订阅
+
+    func fetchSubscriptions(search: String = "") async throws -> [Subscription] {
+        let data = try await request("GET", "api/subscriptions", query: ["searchValue": search])
+        let list: [Any]
+        if let dict = data as? [String: Any] {
+            list = J.arr(J.first(dict, ["data", "list", "items"]))
+        } else {
+            list = J.arr(data)
+        }
+        return list.map { Subscription(json: J.dict($0)) }
+    }
+
+    func subscriptionAction(_ action: String, ids: [Int]) async throws {
+        _ = try await request("PUT", "api/subscriptions/\(action)", body: ids)
+    }
+
+    func deleteSubscriptions(ids: [Int]) async throws {
+        _ = try await request("DELETE", "api/subscriptions", body: ids)
+    }
+
+    // MARK: - 日志
+
+    /// GET /api/logs → 日志目录树（IFile 结构）
+    func fetchLogs(path: String = "") async throws -> [ScriptFile] {
+        let attempts: [[String: String]] = path.isEmpty
+            ? [["path": ""], [:]]
+            : [["path": path]]
+        var lastError: Error = APIError.server(code: 400, message: "读取日志失败")
+        for q in attempts {
+            do {
+                let data = try await request("GET", "api/logs", query: q)
+                let list: [Any]
+                if let dict = data as? [String: Any] {
+                    list = J.arr(J.first(dict, ["data", "list", "items", "children"]))
+                } else {
+                    list = J.arr(data)
+                }
+                return list.map { ScriptFile(json: J.dict($0), parentPath: path) }
+            } catch let e as APIError {
+                if case .unauthorized = e { throw e }
+                lastError = e
+            } catch {
+                lastError = error
+            }
+        }
+        throw lastError
+    }
+
+    /// GET /api/logs/detail?path=&file= → 日志文本
+    func fetchLogContent(path: String, file: String) async throws -> String {
+        let data = try await request("GET", "api/logs/detail", query: ["path": path, "file": file])
+        if let s = data as? String { return s }
+        let d = J.dict(data)
+        if let s = J.first(d, ["content", "data", "text"]) as? String { return s }
+        return ""
+    }
+
+    /// GET /api/user/login-log → 登录记录
+    func fetchLoginLog() async throws -> [[String: Any]] {
+        let data = try await request("GET", "api/user/login-log")
+        let list: [Any]
+        if let dict = data as? [String: Any] {
+            list = J.arr(J.first(dict, ["data", "list", "items"]))
+        } else {
+            list = J.arr(data)
+        }
+        return list.map { J.dict($0) }
+    }
+
     // MARK: - 仪表盘 / 系统
 
     func dashboard(_ name: String) async throws -> Any {

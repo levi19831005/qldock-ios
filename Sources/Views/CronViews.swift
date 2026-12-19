@@ -328,7 +328,7 @@ struct CronEditorView: View {
                         .font(.system(.footnote, design: .monospaced))
                         .frame(minHeight: 96)
                 }
-                TextField("定时规则（Cron 表达式，留空仅手动）", text: $schedule)
+                TextField("定时规则（必填，如 0 8 * * *）", text: $schedule)
                     .autocapitalization(.none)
                     .disableAutocorrection(true)
                 Menu("常用定时规则") {
@@ -357,10 +357,10 @@ struct CronEditorView: View {
                         Spacer()
                     }
                 }
-                .disabled(saving || name.isEmpty || command.isEmpty)
+                .disabled(saving || name.isEmpty || command.isEmpty || schedule.isEmpty)
             }
 
-            Section(footer: Text("定时规则留空时任务只保留手动运行。")) { EmptyView() }
+            Section(footer: Text("定时规则必填：标准 Cron 表达式（如 0 8 * * *），或 @once / @boot。")) { EmptyView() }
         }
         .navigationTitle(cron == nil ? "新建任务" : "编辑任务")
         .navigationBarTitleDisplayMode(.inline)

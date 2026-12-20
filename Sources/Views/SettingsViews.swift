@@ -57,6 +57,7 @@ struct SettingsView: View {
         .background(QLTheme.pageBackground.ignoresSafeArea())
         .navigationTitle("系统设置")
         .navigationBarTitleDisplayMode(.inline)
+        .qlBackButton()
         .alert("退出登录", isPresented: $confirmLogout) {
             Button("取消", role: .cancel) {}
             Button("退出", role: .destructive) { app.logout() }
@@ -74,6 +75,10 @@ struct SettingsView: View {
     private func themeRow(_ mode: QLThemeMode) -> some View {
         Button {
             theme.mode = mode
+            // 点击「白色主题」时恢复默认青龙绿（自定义颜色主题只在白色主题之外生效）
+            if mode == .white {
+                theme.accentHex = ThemeStore.defaultAccent
+            }
         } label: {
             HStack(spacing: 15) {
                 Image(systemName: mode.icon)
@@ -252,6 +257,7 @@ struct ColorThemeView: View {
         .background(QLTheme.pageBackground.ignoresSafeArea())
         .navigationTitle("自定义颜色主题")
         .navigationBarTitleDisplayMode(.inline)
+        .qlBackButton()
         .onAppear {
             hexText = String(format: "%06X", theme.accentHex)
         }
@@ -362,6 +368,7 @@ struct AboutView: View {
         .background(QLTheme.pageBackground.ignoresSafeArea())
         .navigationTitle("关于软件")
         .navigationBarTitleDisplayMode(.inline)
+        .qlBackButton()
     }
 
     private var appIcon: some View {
@@ -468,6 +475,7 @@ struct TextSizeView: View {
         .background(QLTheme.pageBackground.ignoresSafeArea())
         .navigationTitle("设置字体大小")
         .navigationBarTitleDisplayMode(.inline)
+        .qlBackButton()
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
                 Button("保存") {
@@ -475,6 +483,7 @@ struct TextSizeView: View {
                     dismiss()
                 }
                 .font(.system(size: QLTheme.fs(15), weight: .medium))
+                .foregroundColor(.white)
             }
         }
         .onAppear {

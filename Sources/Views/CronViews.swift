@@ -474,9 +474,10 @@ struct CronDetailView: View {
         .navigationBarHidden(false)
         .navigationTitle("任务详情")
         .navigationBarTitleDisplayMode(.inline)
+        .qlBackButton()
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
-                Button("编辑") { showEditor = true }
+                Button("编辑") { showEditor = true }.foregroundColor(.white)
             }
         }
         .sheet(isPresented: $showEditor) {
@@ -721,7 +722,7 @@ struct CronEditorView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .navigationBarLeading) {
-                Button("取消") { dismiss() }
+                Button("取消") { dismiss() }.foregroundColor(.white)
             }
         }
         .onAppear {
@@ -797,9 +798,10 @@ struct CronLogView: View {
         .navigationBarHidden(false)
         .navigationTitle(name.isEmpty ? "任务日志" : "日志 · \(name)")
         .navigationBarTitleDisplayMode(.inline)
+        .qlBackButton()
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
-                Button { Task { await load() } } label: { Image(systemName: "arrow.clockwise") }
+                Button { Task { await load() } } label: { Image(systemName: "arrow.clockwise") }.foregroundColor(.white)
             }
         }
         .task { await load() }

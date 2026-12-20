@@ -17,9 +17,7 @@ struct OtherView: View {
         ScrollView {
             VStack(spacing: 12) {
                 accountCard
-                dashboardEntry
                 featureGrid
-                settingsCard
                 serverCard
             }
             .padding(15)
@@ -104,27 +102,6 @@ struct OtherView: View {
         }
     }
 
-    private var dashboardEntry: some View {
-        NavigationLink(destination: DashboardView(showsBack: true)) {
-            HStack(spacing: 12) {
-                QLIcon(name: "icon_dashboard_checked", fallback: "chart.bar.xaxis", size: 30)
-                    .frame(width: 30, height: 30)
-                Text("仪表盘")
-                    .font(.system(size: QLTheme.fs(16)))
-                    .foregroundColor(QLTheme.title)
-                Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.system(size: QLTheme.fs(12), weight: .semibold))
-                    .foregroundColor(QLTheme.hint)
-            }
-            .padding(.horizontal, 15)
-            .padding(.vertical, 14)
-            .background(QLTheme.cardBackground)
-            .cornerRadius(10)
-        }
-        .buttonStyle(.plain)
-    }
-
     private var featureGrid: some View {
         VStack(spacing: 12) {
             let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
@@ -156,6 +133,16 @@ struct OtherView: View {
 
                 NavigationLink(destination: TextSizeView()) {
                     gridCell(icon: "textformat.size", title: "字体大小")
+                }
+                .buttonStyle(.plain)
+
+                NavigationLink(destination: SettingsView()) {
+                    gridCell(icon: "gearshape.fill", title: "系统设置")
+                }
+                .buttonStyle(.plain)
+
+                NavigationLink(destination: AboutView()) {
+                    gridCell(icon: "info.circle.fill", title: "关于软件")
                 }
                 .buttonStyle(.plain)
             }
@@ -236,42 +223,8 @@ struct OtherView: View {
             }
         }
     }
-
-    private var settingsCard: some View {
-        QLCard {
-            VStack(spacing: 0) {
-                NavigationLink(destination: SettingsView()) {
-                    menuRow(icon: "gearshape.fill", title: "系统设置")
-                }
-                .buttonStyle(.plain)
-                QLDivider(inset: 50)
-                NavigationLink(destination: AboutView()) {
-                    menuRow(icon: "info.circle.fill", title: "关于软件")
-                }
-                .buttonStyle(.plain)
-            }
-        }
-    }
-
-    private func menuRow(icon: String, title: String) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: icon)
-                .font(.system(size: QLTheme.fs(16)))
-                .foregroundColor(QLTheme.primary)
-                .frame(width: 22)
-            Text(title)
-                .font(.system(size: QLTheme.fs(16)))
-                .foregroundColor(QLTheme.title)
-            Spacer()
-            Image(systemName: "chevron.right")
-                .font(.system(size: QLTheme.fs(12), weight: .semibold))
-                .foregroundColor(QLTheme.hint)
-        }
-        .padding(.horizontal, 15)
-        .padding(.vertical, 14)
-        .contentShape(Rectangle())
-    }
 }
+
 struct ServerEditView: View {
     @EnvironmentObject var app: AppState
     @Environment(\.dismiss) private var dismiss

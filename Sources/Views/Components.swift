@@ -180,9 +180,11 @@ struct QLTabIcon: View {
     var body: some View {
         if let name = active ? item.activeIcon : item.inactiveIcon, let image = QLImage.load(name) {
             Image(uiImage: image)
+                .renderingMode(.template)
                 .resizable()
                 .frame(width: 22, height: 22)
                 .scaledToFit()
+                .foregroundColor(active ? QLTheme.primary : QLTheme.tabInactive)
         } else {
             Image(systemName: item.symbol)
                 .font(.system(size: QLTheme.fs(19), weight: .medium))
@@ -266,14 +268,21 @@ struct QLCardTitle: View {
 
 // MARK: - 复刻旧客户端「白色主题」列表页组件
 
-/// 顶部栏：左文字按钮 / 居中标题 / 右文字或图标按钮（#F1F1F1 平铺背景，含状态栏区域）
+/// 顶部栏按钮（文字或图标）
+struct QLHeaderButton: Identifiable {
+    let id = UUID()
+    var text: String? = nil
+    var symbol: String? = nil
+    var action: () -> Void = {}
+}
+
+/// 顶部栏：左文字/图标按钮 + 居中标题 + 右侧若干按钮（#F1F1F1 平铺背景，含状态栏区域）
 struct QLFlatHeader: View {
     let title: String
     var leftText: String? = nil
+    var leftSymbol: String? = nil
     var onLeft: (() -> Void)? = nil
-    var rightText: String? = nil
-    var rightSymbol: String? = nil
-    var onRight: (() -> Void)? = nil
+    var buttons: [QLHeaderButton] = []
 
     var body: some View {
         ZStack {
@@ -281,9 +290,19 @@ struct QLFlatHeader: View {
                 .font(.system(size: QLTheme.fs(16), weight: .semibold))
                 .foregroundColor(QLTheme.listHeaderTitle)
                 .lineLimit(1)
-                .padding(.horizontal, 70)
+                .padding(.horizontal, 96)
             HStack(spacing: 0) {
-                if let lt = leftText {
+                if let ls = leftSymbol {
+                    Button { onLeft?() } label: {
+                        Image(systemName: ls)
+                            .font(.system(size: QLTheme.fs(19), weight: .semibold))
+                            .foregroundColor(QLTheme.accent)
+                            .frame(width: 44, height: 44)
+                            .padding(.horizontal, 4)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                } else if let lt = leftText {
                     Button { onLeft?() } label: {
                         Text(lt)
                             .font(.system(size: QLTheme.fs(16)))
@@ -295,24 +314,22 @@ struct QLFlatHeader: View {
                     .buttonStyle(.plain)
                 }
                 Spacer(minLength: 0)
-                if let rt = rightText {
-                    Button { onRight?() } label: {
-                        Text(rt)
-                            .font(.system(size: QLTheme.fs(16)))
-                            .foregroundColor(QLTheme.accent)
-                            .frame(height: 44)
-                            .padding(.horizontal, 15)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                } else if let rs = rightSymbol {
-                    Button { onRight?() } label: {
-                        Image(systemName: rs)
-                            .font(.system(size: QLTheme.fs(21), weight: .medium))
-                            .foregroundColor(QLTheme.accent)
-                            .frame(width: 44, height: 44)
-                            .padding(.horizontal, 8)
-                            .contentShape(Rectangle())
+                ForEach(buttons) { b in
+                    Button { b.action() } label: {
+                        Group {
+                            if let t = b.text {
+                                Text(t)
+                                    .font(.system(size: QLTheme.fs(16)))
+                                    .foregroundColor(QLTheme.accent)
+                            } else if let s = b.symbol {
+                                Image(systemName: s)
+                                    .font(.system(size: QLTheme.fs(21), weight: .medium))
+                                    .foregroundColor(QLTheme.accent)
+                            }
+                        }
+                        .frame(height: 44)
+                        .padding(.horizontal, 12)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }

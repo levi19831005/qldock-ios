@@ -225,6 +225,7 @@ struct ConfigDetailView: View {
             .padding(15)
         }
         .background(QLTheme.pageBackground.ignoresSafeArea())
+        .navigationBarHidden(false)
         .navigationTitle(name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

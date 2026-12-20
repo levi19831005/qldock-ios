@@ -226,6 +226,35 @@ final class AppState: ObservableObject {
         loginError = nil
     }
 
+    /// 退出登录并清空本地数据：删除所有服务器配置、凭据与本地设置
+    @MainActor
+    func logoutAndClearAll() {
+        if let c = client {
+            Task { await c.logout() }
+        }
+        for s in servers {
+            KeychainStore.delete(account: tokenAccount(s.id))
+            KeychainStore.delete(account: passAccount(s.id))
+        }
+        if let id = currentServerID {
+            KeychainStore.delete(account: tokenAccount(id))
+            KeychainStore.delete(account: passAccount(id))
+        }
+        let d = UserDefaults.standard
+        d.removeObject(forKey: serversKey)
+        d.removeObject(forKey: currentKey)
+        ThemeStore.shared.resetToDefaults()
+        d.synchronize()
+
+        servers = []
+        currentServerID = nil
+        client = nil
+        isLoggedIn = false
+        twoFactorRequired = false
+        username = ""
+        loginError = nil
+    }
+
     @MainActor
     func switchServer(_ srv: ServerConfig) async {
         currentServerID = srv.id

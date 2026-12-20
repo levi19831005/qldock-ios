@@ -1,120 +1,390 @@
 import SwiftUI
+import UIKit
 
-// MARK: - 列表
+// MARK: - 列表（复刻旧客户端白色主题「定时任务」页）
 
 struct CronListView: View {
     @EnvironmentObject var app: AppState
-    @State private var crons: [Cron] = []
+    @State private var all: [Cron] = []
     @State private var total = 0
     @State private var search = ""
+    @State private var tab = 0
     @State private var loading = false
     @State private var errorText: String?
+
+    // 编辑模式
+    @State private var editMode = false
+    @State private var selected = Set<Int>()
+
+    // 弹窗 / 跳转
     @State private var showNew = false
+    @State private var editCron: Cron?
+    @State private var detailCron: Cron?
+    @State private var logCron: Cron?
+    @State private var pendingAction: String?
+    @State private var hintMessage: String?
+
+    private let tabs = ["全部", "运行中", "未使用", "已禁用"]
+
+    private var filtered: [Cron] {
+        let q = search.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return all.filter { c in
+            if !q.isEmpty {
+                let hit = c.name.lowercased().contains(q)
+                    || c.command.lowercased().contains(q)
+                    || c.schedule.lowercased().contains(q)
+                if !hit { return false }
+            }
+            switch tab {
+            case 1: return c.isRunning
+            case 2: return !c.hasRun
+            case 3: return c.isDisabled
+            default: return true
+            }
+        }
+    }
+
+    private var headerTitle: String {
+        if editMode && !selected.isEmpty { return "当前选中 \(selected.count) 个任务" }
+        return "定时任务"
+    }
+
+    private var allSelected: Bool {
+        let list = filtered
+        return !list.isEmpty && list.allSatisfy { selected.contains($0.id) }
+    }
 
     var body: some View {
-        VStack(spacing: 0) {
-            searchBar
-            if let errorText = errorText {
-                ErrorBanner(text: errorText)
-                    .padding(.horizontal, 15)
-                    .padding(.top, 8)
+        GeometryReader { geo in
+            VStack(spacing: 0) {
+                QLFlatHeader(
+                    title: headerTitle,
+                    leftText: editMode ? "完成" : "编辑",
+                    onLeft: { toggleEditMode() },
+                    rightText: editMode ? (allSelected ? "全不选" : "全选") : nil,
+                    rightSymbol: editMode ? nil : "plus",
+                    onRight: {
+                        if editMode { toggleSelectAll() } else { showNew = true }
+                    }
+                )
+                QLSearchCell(text: $search)
+                QLSegmentedControl(items: tabs, selection: $tab)
+                content(width: geo.size.width)
             }
-            listBody
-        }
-        .background(QLTheme.pageBackground)
-        .navigationTitle("定时任务")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .navigationBarTrailing) {
-                Button { showNew = true } label: { Image(systemName: "plus") }
+            .background(QLTheme.listBackground.ignoresSafeArea())
+            .overlay(alignment: .bottom) {
+                if editMode {
+                    QLEditActionBar(actions: editActions)
+                }
             }
         }
+        .navigationBarHidden(true)
+        .background(hiddenLinks)
         .sheet(isPresented: $showNew) {
             NavigationView {
                 CronEditorView(cron: nil, onDone: { Task { await load() } })
             }
             .environmentObject(app)
         }
-        .refreshable { await load() }
-        .task { await load() }
-    }
-
-    private var searchBar: some View {
-        HStack {
-            QLSearchBar(text: $search, placeholder: "搜索任务名称或命令")
+        .sheet(item: $editCron) { cron in
+            NavigationView {
+                CronEditorView(cron: cron, onDone: { Task { await load() } })
+            }
+            .environmentObject(app)
         }
-        .padding(.horizontal, 15)
-        .padding(.vertical, 8)
-        .background(QLTheme.pageBackground)
-        .onChange(of: search) { newValue in
-            Task {
-                try? await Task.sleep(nanoseconds: 350_000_000)
-                if newValue == search { await load(search: newValue) }
+        .alert("提示", isPresented: Binding(get: { hintMessage != nil }, set: { if !$0 { hintMessage = nil } })) {
+            Button("好", role: .cancel) { hintMessage = nil }
+        } message: {
+            Text(hintMessage ?? "")
+        }
+        .confirmationDialog("确认\(pendingAction ?? "")",
+                            isPresented: Binding(get: { pendingAction != nil }, set: { if !$0 { pendingAction = nil } }),
+                            titleVisibility: .visible) {
+            Button("确定") {
+                if let action = pendingAction { Task { await executeBatch(action) } }
+                pendingAction = nil
+            }
+            Button("取消", role: .cancel) { pendingAction = nil }
+        } message: {
+            Text("确认\(pendingAction ?? "")吗")
+        }
+        .task {
+            await load()
+            // 有任务在运行时每 3 秒轮询一次，保证「运行中」状态及时出现/消失
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                if Task.isCancelled { break }
+                if all.contains(where: { $0.isRunning }) {
+                    await load(silent: true)
+                }
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
+            Task { await load(silent: true) }
+        }
     }
 
+    // MARK: 隐藏跳转
+
+    private var hiddenLinks: some View {
+        Group {
+            NavigationLink(isActive: Binding(get: { detailCron != nil },
+                                             set: { if !$0 { detailCron = nil } })) {
+                if let c = detailCron {
+                    CronDetailView(cron: c, onChanged: { Task { await load() } })
+                } else {
+                    EmptyView()
+                }
+            } label: { EmptyView() }
+                .hidden()
+
+            NavigationLink(isActive: Binding(get: { logCron != nil },
+                                             set: { if !$0 { logCron = nil } })) {
+                if let c = logCron {
+                    CronLogView(cronID: c.id, name: c.name)
+                } else {
+                    EmptyView()
+                }
+            } label: { EmptyView() }
+                .hidden()
+        }
+    }
+
+    // MARK: 列表
+
     @ViewBuilder
-    private var listBody: some View {
-        if loading && crons.isEmpty {
-            LoadingRow()
-        } else if crons.isEmpty {
-            EmptyHint(icon: "clock", text: search.isEmpty ? "还没有任务，点右上角 + 新建" : "没有匹配的任务")
+    private func content(width: CGFloat) -> some View {
+        if let errorText = errorText, all.isEmpty {
+            ErrorBanner(text: errorText)
+                .padding(.horizontal, 15)
+                .padding(.top, 10)
+            Spacer()
+        } else if loading && all.isEmpty {
+            Spacer()
+            ProgressView()
+            Spacer()
+        } else if filtered.isEmpty {
+            Spacer()
+            EmptyHint(icon: "clock", text: emptyHint)
+            Spacer()
         } else {
             List {
-                ForEach(crons) { cron in
-                    NavigationLink(destination: CronDetailView(cron: cron, onChanged: { Task { await load() } })) {
-                        CronRow(cron: cron)
-                    }
-                    .listRowInsets(EdgeInsets(top: 6, leading: 15, bottom: 6, trailing: 15))
-                    .listRowBackground(Color.white)
-                    .listRowSeparatorTint(QLTheme.separator)
-                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                        Button(role: .destructive) {
-                            Task { await delete(cron) }
-                        } label: {
-                            Label("删除", systemImage: "trash")
-                        }
-                        Button {
-                            Task { await toggle(cron) }
-                        } label: {
-                            Label(cron.enabled ? "禁用" : "启用",
-                                  systemImage: cron.enabled ? "pause.circle" : "play.circle")
-                        }
-                        .tint(QLTheme.purple)
-                        Button {
-                            Task { await run(cron) }
-                        } label: {
-                            Label("运行", systemImage: "bolt.fill")
-                        }
-                        .tint(QLTheme.warning)
-                    }
-                }
-                if !crons.isEmpty {
-                    Text("共 \(total > 0 ? total : crons.count) 个任务")
-                        .font(.caption)
-                        .foregroundColor(QLTheme.desc)
+                ForEach(filtered) { cron in
+                    row(cron, width: width)
+                        .listRowInsets(EdgeInsets())
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
+                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                            if !editMode {
+                                Button(role: .destructive) {
+                                    Task { await delete(cron) }
+                                } label: { Label("删除", systemImage: "trash") }
+                                Button {
+                                    Task { await toggle(cron) }
+                                } label: {
+                                    Label(cron.isDisabled ? "启用" : "禁用",
+                                          systemImage: cron.isDisabled ? "checkmark.circle" : "slash.circle")
+                                }
+                                .tint(QLTheme.purple)
+                                Button {
+                                    Task { await pin(cron) }
+                                } label: {
+                                    Label(cron.isPinned ? "取消置顶" : "置顶",
+                                          systemImage: cron.isPinned ? "pin.slash" : "pin")
+                                }
+                                .tint(QLTheme.warning)
+                                Button {
+                                    editCron = cron
+                                } label: { Label("编辑", systemImage: "pencil") }
+                                    .tint(QLTheme.success)
+                            }
+                        }
+                        .swipeActions(edge: .leading, allowsFullSwipe: false) {
+                            if !editMode {
+                                Button {
+                                    Task { await runOrStop(cron) }
+                                } label: {
+                                    Label(cron.isRunning ? "停止" : "运行",
+                                          systemImage: cron.isRunning ? "stop.fill" : "play.fill")
+                                }
+                                .tint(Color(hex: 0xD25535))
+                                Button {
+                                    logCron = cron
+                                } label: { Label("日志", systemImage: "doc.plaintext") }
+                                    .tint(Color(hex: 0x606467))
+                            }
+                        }
                 }
             }
             .listStyle(.plain)
-            .background(QLTheme.pageBackground)
+            .background(QLTheme.listBackground)
         }
     }
 
+    private var emptyHint: String {
+        if !search.isEmpty { return "没有匹配的任务" }
+        switch tab {
+        case 1: return "没有运行中的任务"
+        case 2: return "没有未使用的任务"
+        case 3: return "没有已禁用的任务"
+        default: return "还没有任务，点右上角 + 新建"
+        }
+    }
+
+    private func row(_ cron: Cron, width: CGFloat) -> some View {
+        HStack(spacing: 0) {
+            if editMode {
+                Button {
+                    toggleSelect(cron)
+                } label: {
+                    Image(systemName: selected.contains(cron.id) ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: QLTheme.fs(23)))
+                        .foregroundColor(selected.contains(cron.id) ? QLTheme.primary : QLTheme.desc)
+                        .frame(width: 25, height: 40)
+                }
+                .buttonStyle(.plain)
+                .padding(.leading, 15)
+                .frame(width: 40, alignment: .leading)
+            }
+
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 0) {
+                    Text(cron.name.isEmpty ? "未命名任务" : cron.name)
+                        .font(.system(size: QLTheme.fs(17)))
+                        .foregroundColor(QLTheme.title)
+                        .lineLimit(1)
+                        .frame(maxWidth: width * (cron.isDisabled ? 0.45 : 0.55), alignment: .leading)
+                    if cron.isRunning {
+                        Spacer().frame(width: 7)
+                        QLRunningBadge()
+                    }
+                    if cron.isDisabled {
+                        Spacer().frame(width: 7)
+                        QLDisabledBadge()
+                    }
+                    Spacer(minLength: 4)
+                    Text(formatMessageTimeText(cron.lastExecutionTime))
+                        .font(.system(size: QLTheme.fs(12)))
+                        .foregroundColor(QLTheme.desc)
+                        .lineLimit(1)
+                }
+                Text(cron.schedule)
+                    .font(.system(size: QLTheme.fs(14)))
+                    .foregroundColor(QLTheme.desc)
+                    .lineLimit(1)
+                Text(cron.command)
+                    .font(.system(size: QLTheme.fs(14)))
+                    .foregroundColor(QLTheme.desc)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 15)
+            .padding(.vertical, 8)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(cron.isPinned ? QLTheme.pinnedRow : QLTheme.listBackground)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(QLTheme.rowDivider)
+                .frame(height: 0.5)
+                .padding(.leading, editMode ? 55 : 15)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            if editMode {
+                toggleSelect(cron)
+            } else {
+                detailCron = cron
+            }
+        }
+    }
+
+    // MARK: 编辑模式
+
+    private var editActions: [(title: String, icon: String, tint: Color, run: () -> Void)] {
+        [
+            ("运行", "play.circle.fill", QLTheme.desc, { askBatch("运行") }),
+            ("停止", "stop.circle.fill", QLTheme.desc, { askBatch("停止") }),
+            ("启用", "checkmark.circle", QLTheme.desc, { askBatch("启用") }),
+            ("禁用", "slash.circle", QLTheme.desc, { askBatch("禁用") }),
+            ("置顶", "pin.fill", QLTheme.desc, { askBatch("置顶") }),
+            ("取消置顶", "pin.slash.fill", QLTheme.desc, { askBatch("取消置顶") }),
+            ("删除", "trash.fill", QLTheme.danger, { askBatch("删除") })
+        ]
+    }
+
+    private func toggleEditMode() {
+        editMode.toggle()
+        selected.removeAll()
+    }
+
+    private func toggleSelect(_ cron: Cron) {
+        if selected.contains(cron.id) {
+            selected.remove(cron.id)
+        } else {
+            selected.insert(cron.id)
+        }
+    }
+
+    private func toggleSelectAll() {
+        let list = filtered
+        if allSelected {
+            selected.removeAll()
+        } else {
+            selected = Set(list.map { $0.id })
+        }
+    }
+
+    private func askBatch(_ action: String) {
+        if selected.isEmpty {
+            hintMessage = "至少选择1个任务"
+            return
+        }
+        pendingAction = action
+    }
+
     @MainActor
-    private func load(search: String? = nil) async {
-        guard app.isLoggedIn else { return }
-        loading = true
-        errorText = nil
+    private func executeBatch(_ action: String) async {
+        let ids = Array(selected)
+        guard !ids.isEmpty else { return }
         do {
-            let res = try await app.api.fetchCrons(search: search ?? self.search)
-            crons = res.items
-            total = res.total
+            switch action {
+            case "运行": try await app.api.cronAction("run", ids: ids)
+            case "停止": try await app.api.cronAction("stop", ids: ids)
+            case "启用": try await app.api.cronAction("enable", ids: ids)
+            case "禁用": try await app.api.cronAction("disable", ids: ids)
+            case "置顶": try await app.api.cronAction("pin", ids: ids)
+            case "取消置顶": try await app.api.cronAction("unpin", ids: ids)
+            case "删除": try await app.api.deleteCrons(ids: ids)
+            default: break
+            }
+            editMode = false
+            selected.removeAll()
+            await load(silent: true)
+            // 运行后稍等面板更新状态再刷新一次
+            if action == "运行" {
+                try? await Task.sleep(nanoseconds: 1_200_000_000)
+                await load(silent: true)
+            }
         } catch {
             if case APIError.unauthorized = error { app.sessionExpired() }
-            errorText = error.localizedDescription
+            hintMessage = error.localizedDescription
+        }
+    }
+
+    // MARK: 数据
+
+    @MainActor
+    private func load(silent: Bool = false) async {
+        guard app.isLoggedIn else { return }
+        if !silent && all.isEmpty { loading = true }
+        do {
+            let res = try await app.api.fetchCrons()
+            all = res.items
+            total = res.total
+            errorText = nil
+        } catch {
+            if case APIError.unauthorized = error { app.sessionExpired() }
+            if !silent { errorText = error.localizedDescription }
         }
         loading = false
     }
@@ -122,8 +392,8 @@ struct CronListView: View {
     @MainActor
     private func toggle(_ cron: Cron) async {
         do {
-            try await app.api.cronAction(cron.enabled ? "disable" : "enable", ids: [cron.id])
-            await load()
+            try await app.api.cronAction(cron.isDisabled ? "enable" : "disable", ids: [cron.id])
+            await load(silent: true)
         } catch {
             if case APIError.unauthorized = error { app.sessionExpired() }
             errorText = error.localizedDescription
@@ -131,10 +401,25 @@ struct CronListView: View {
     }
 
     @MainActor
-    private func run(_ cron: Cron) async {
+    private func pin(_ cron: Cron) async {
         do {
-            try await app.api.cronAction("run", ids: [cron.id])
-            await load()
+            try await app.api.cronAction(cron.isPinned ? "unpin" : "pin", ids: [cron.id])
+            await load(silent: true)
+        } catch {
+            if case APIError.unauthorized = error { app.sessionExpired() }
+            errorText = error.localizedDescription
+        }
+    }
+
+    @MainActor
+    private func runOrStop(_ cron: Cron) async {
+        do {
+            try await app.api.cronAction(cron.isRunning ? "stop" : "run", ids: [cron.id])
+            await load(silent: true)
+            if !cron.isRunning {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                await load(silent: true)
+            }
         } catch {
             if case APIError.unauthorized = error { app.sessionExpired() }
             errorText = error.localizedDescription
@@ -145,55 +430,11 @@ struct CronListView: View {
     private func delete(_ cron: Cron) async {
         do {
             try await app.api.deleteCrons(ids: [cron.id])
-            await load()
+            await load(silent: true)
         } catch {
             if case APIError.unauthorized = error { app.sessionExpired() }
             errorText = error.localizedDescription
         }
-    }
-}
-
-struct CronRow: View {
-    let cron: Cron
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 6) {
-                if cron.isPinned {
-                    Image(systemName: "pin.fill")
-                        .font(.caption2)
-                        .foregroundColor(QLTheme.primary)
-                }
-                Text(cron.name.isEmpty ? "未命名任务" : cron.name)
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundColor(QLTheme.title)
-                    .lineLimit(1)
-                Spacer(minLength: 4)
-                StatusBadge(text: cron.statusText, color: cron.enabled ? QLTheme.primary : QLTheme.tabInactive)
-            }
-            if !cron.schedule.isEmpty {
-                HStack(spacing: 4) {
-                    Image(systemName: "clock").font(.caption2)
-                    Text(cron.schedule).font(.caption)
-                }
-                .foregroundColor(QLTheme.desc)
-            }
-            Text(cron.command)
-                .font(.caption)
-                .foregroundColor(QLTheme.desc)
-                .lineLimit(1)
-            if !cron.labels.isEmpty {
-                HStack(spacing: 4) {
-                    ForEach(cron.labels.prefix(3), id: \.self) { label in
-                        StatusBadge(text: label, color: QLTheme.primary)
-                    }
-                }
-            }
-        }
-        .padding(.vertical, 10)
-        .padding(.horizontal, 12)
-        .background(QLTheme.cardBackground)
-        .cornerRadius(10)
     }
 }
 
@@ -227,7 +468,7 @@ struct CronDetailView: View {
             }
             .padding(15)
         }
-        .background(QLTheme.pageBackground)
+        .background(QLTheme.pageBackground.ignoresSafeArea())
         .navigationTitle("任务详情")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -257,8 +498,8 @@ struct CronDetailView: View {
                 if !cron.labels.isEmpty {
                     InfoRow(title: "标签", value: cron.labels.joined(separator: "、"))
                 }
-                InfoRow(title: "上次运行", value: formatTime(cron.lastExecutionTime))
-                InfoRow(title: "创建时间", value: formatTime(cron.createdAt))
+                InfoRow(title: "上次运行", value: formatMessageTimeText(cron.lastExecutionTime))
+                InfoRow(title: "创建时间", value: formatMessageTimeText(cron.createdAt))
                 InfoRow(title: "日志路径", value: cron.logPath)
             }
             .padding(15)
@@ -272,9 +513,9 @@ struct CronDetailView: View {
                 QLDivider(inset: 15)
                 actionRow("停止任务", "stop.fill") { Task { await action("stop") } }
                 QLDivider(inset: 15)
-                actionRow(cron.enabled ? "禁用任务" : "启用任务",
-                          cron.enabled ? "pause.circle" : "play.circle") {
-                    Task { await action(cron.enabled ? "disable" : "enable") }
+                actionRow(cron.isDisabled ? "启用任务" : "禁用任务",
+                          cron.isDisabled ? "play.circle" : "pause.circle") {
+                    Task { await action(cron.isDisabled ? "enable" : "disable") }
                 }
                 QLDivider(inset: 15)
                 actionRow(cron.isPinned ? "取消置顶" : "置顶", "pin") {
@@ -289,7 +530,7 @@ struct CronDetailView: View {
                         Text("查看日志").foregroundColor(QLTheme.title)
                         Spacer()
                         Image(systemName: "chevron.right")
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.system(size: QLTheme.fs(12), weight: .semibold))
                             .foregroundColor(QLTheme.hint)
                     }
                     .padding(.horizontal, 15)
@@ -411,7 +652,7 @@ struct CronEditorView: View {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("执行命令").font(.caption).foregroundColor(QLTheme.desc)
                             TextEditor(text: $command)
-                                .font(.system(size: 13, design: .monospaced))
+                                .font(.system(size: QLTheme.fs(13), design: .monospaced))
                                 .frame(minHeight: 96)
                         }
                         Divider()
@@ -425,7 +666,7 @@ struct CronEditorView: View {
                 QLCard {
                     VStack(alignment: .leading, spacing: 0) {
                         Text("常用定时规则")
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.system(size: QLTheme.fs(15), weight: .semibold))
                             .foregroundColor(QLTheme.title)
                             .padding(.bottom, 8)
                         ForEach(cronPresets, id: \.title) { item in
@@ -433,10 +674,10 @@ struct CronEditorView: View {
                                 schedule = item.value
                             } label: {
                                 HStack {
-                                    Text(item.title).font(.system(size: 15)).foregroundColor(QLTheme.title)
+                                    Text(item.title).font(.system(size: QLTheme.fs(15))).foregroundColor(QLTheme.title)
                                     Spacer()
                                     Text(item.value)
-                                        .font(.system(size: 13, design: .monospaced))
+                                        .font(.system(size: QLTheme.fs(13), design: .monospaced))
                                         .foregroundColor(QLTheme.desc)
                                 }
                                 .padding(.vertical, 9)
@@ -472,7 +713,7 @@ struct CronEditorView: View {
             }
             .padding(15)
         }
-        .background(QLTheme.pageBackground)
+        .background(QLTheme.pageBackground.ignoresSafeArea())
         .navigationTitle(cron == nil ? "新建任务" : "编辑任务")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -496,7 +737,7 @@ struct CronEditorView: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.caption).foregroundColor(QLTheme.desc)
             TextField("", text: text)
-                .font(.system(size: 15))
+                .font(.system(size: QLTheme.fs(15)))
                 .autocapitalization(.none)
                 .disableAutocorrection(true)
         }
@@ -542,14 +783,14 @@ struct CronLogView: View {
                     ErrorBanner(text: errorText).padding(.bottom, 8)
                 }
                 Text(log.isEmpty ? (loading ? "" : "暂无日志内容") : log)
-                    .font(.system(size: 12, design: .monospaced))
+                    .font(.system(size: QLTheme.fs(12), design: .monospaced))
                     .foregroundColor(QLTheme.title)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .textSelection(.enabled)
             }
             .padding(15)
         }
-        .background(QLTheme.pageBackground)
+        .background(QLTheme.pageBackground.ignoresSafeArea())
         .navigationTitle(name.isEmpty ? "任务日志" : "日志 · \(name)")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

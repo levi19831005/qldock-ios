@@ -95,7 +95,7 @@ struct NicknameEditView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .navigationBarLeading) {
-                Button("取消") { dismiss() }
+                Button("取消") { dismiss() }.foregroundColor(.white)
             }
         }
         .onAppear {

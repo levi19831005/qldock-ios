@@ -126,18 +126,21 @@ struct QLIcon: View {
     let name: String
     let fallback: String
     var size: CGFloat = 22
+    var tint: Color? = nil
 
     @ViewBuilder
     var body: some View {
         if let image = QLImage.load(name) {
             Image(uiImage: image)
+                .renderingMode(.template)
                 .resizable()
                 .frame(width: size, height: size)
                 .scaledToFit()
+                .foregroundColor(tint ?? QLTheme.primary)
         } else {
             Image(systemName: fallback)
                 .font(.system(size: size * 0.85, weight: .medium))
-                .foregroundColor(QLTheme.tabInactive)
+                .foregroundColor(tint ?? QLTheme.primary)
         }
     }
 }

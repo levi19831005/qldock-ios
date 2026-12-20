@@ -35,7 +35,7 @@ struct DependencyListView: View {
                             VStack(alignment: .leading, spacing: 4) {
                                 HStack(spacing: 6) {
                                     Text(dep.name)
-                                        .font(.system(size: 15, weight: .medium))
+                                        .font(.system(size: QLTheme.fs(15), weight: .medium))
                                         .foregroundColor(QLTheme.title)
                                         .lineLimit(1)
                                     Spacer(minLength: 4)
@@ -155,7 +155,7 @@ struct SubscriptionListView: View {
                             VStack(alignment: .leading, spacing: 4) {
                                 HStack(spacing: 6) {
                                     Text(sub.name.isEmpty ? "未命名订阅" : sub.name)
-                                        .font(.system(size: 15, weight: .medium))
+                                        .font(.system(size: QLTheme.fs(15), weight: .medium))
                                         .foregroundColor(QLTheme.title)
                                         .lineLimit(1)
                                     Spacer(minLength: 4)
@@ -277,7 +277,7 @@ struct LogListView: View {
                                 Image(systemName: "doc.plaintext")
                                     .foregroundColor(QLTheme.primary)
                                 Text(item.name)
-                                    .font(.system(size: 15))
+                                    .font(.system(size: QLTheme.fs(15)))
                                     .foregroundColor(QLTheme.title)
                                     .lineLimit(1)
                                 Spacer()
@@ -333,7 +333,7 @@ struct LogDetailView: View {
                     ErrorBanner(text: errorText).padding(.bottom, 8)
                 }
                 Text(content.isEmpty ? (loading ? "" : "暂无日志内容") : content)
-                    .font(.system(size: 12, design: .monospaced))
+                    .font(.system(size: QLTheme.fs(12), design: .monospaced))
                     .foregroundColor(QLTheme.title)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .textSelection(.enabled)
@@ -382,7 +382,7 @@ struct LoginLogView: View {
                             HStack(spacing: 6) {
                                 Text(J.str(J.first(row, ["address", "ip"])).isEmpty
                                      ? "未知地址" : J.str(J.first(row, ["address", "ip"])))
-                                    .font(.system(size: 15, weight: .medium))
+                                    .font(.system(size: QLTheme.fs(15), weight: .medium))
                                     .foregroundColor(QLTheme.title)
                                     .lineLimit(1)
                                 Spacer(minLength: 4)

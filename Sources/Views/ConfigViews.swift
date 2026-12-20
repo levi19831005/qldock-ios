@@ -174,7 +174,7 @@ struct ConfigAddView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .navigationBarLeading) {
-                Button("取消") { dismiss() }
+                Button("取消") { dismiss() }.foregroundColor(.white)
             }
         }
     }
@@ -228,6 +228,7 @@ struct ConfigDetailView: View {
         .navigationBarHidden(false)
         .navigationTitle(name)
         .navigationBarTitleDisplayMode(.inline)
+        .qlBackButton()
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
                 Button {
@@ -235,6 +236,7 @@ struct ConfigDetailView: View {
                 } label: {
                     if saving { ProgressView() } else { Text("保存").bold() }
                 }
+                .foregroundColor(.white)
                 .disabled(saving || !changed)
             }
         }

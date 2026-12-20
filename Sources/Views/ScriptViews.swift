@@ -105,7 +105,7 @@ struct ScriptListView: View {
                 .foregroundColor(isDir ? QLTheme.warning : QLTheme.primary)
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.name)
-                    .font(.system(size: 15))
+                    .font(.system(size: QLTheme.fs(15)))
                     .foregroundColor(QLTheme.title)
                     .lineLimit(1)
                 if !item.mtime.isEmpty {
@@ -205,7 +205,7 @@ struct ScriptEditorView: View {
                     Divider()
                 }
                 TextEditor(text: $content)
-                    .font(.system(size: 13, design: .monospaced))
+                    .font(.system(size: QLTheme.fs(13), design: .monospaced))
                     .disableAutocorrection(true)
                     .autocapitalization(.none)
                     .padding(.horizontal, 6)

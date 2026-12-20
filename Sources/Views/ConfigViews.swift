@@ -11,7 +11,7 @@ struct ConfigFilesView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            QLFlatHeader(title: "配置文件", rightSymbol: "plus", onRight: { showAdd = true })
+            QLFlatHeader(title: "配置文件", buttons: [QLHeaderButton(symbol: "plus", action: { showAdd = true })])
             content
         }
         .background(QLTheme.listBackground.ignoresSafeArea())

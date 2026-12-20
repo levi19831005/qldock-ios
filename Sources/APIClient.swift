@@ -401,6 +401,12 @@ final class APIClient {
         return list.map { Dependency(json: J.dict($0)) }
     }
 
+    /// POST /api/dependencies  body: [{ name, type, remark }]（type: 0=nodejs, 1=python3, 2=linux）
+    func createDependencies(names: [String], type: Int, remark: String = "") async throws {
+        let body: [[String: Any]] = names.map { ["name": $0, "type": type, "remark": remark] }
+        _ = try await request("POST", "api/dependencies", body: body)
+    }
+
     func deleteDependencies(ids: [Int]) async throws {
         _ = try await request("DELETE", "api/dependencies", body: ids)
     }
@@ -458,13 +464,57 @@ final class APIClient {
         throw lastError
     }
 
-    /// GET /api/logs/detail?path=&file= → 日志文本
+    /// GET /api/logs → 日志目录树（目录 + 子文件）
+    func fetchLogDirs() async throws -> [LogDir] {
+        var lastError: Error = APIError.server(code: 400, message: "读取日志失败")
+        for q in [[String: String](), ["path": ""]] {
+            do {
+                let data = try await request("GET", "api/logs", query: q)
+                let list: [Any]
+                if let dict = data as? [String: Any] {
+                    list = J.arr(J.first(dict, ["data", "list", "items", "children", "dirs"]))
+                } else {
+                    list = J.arr(data)
+                }
+                return LogDir.parse(list)
+            } catch let e as APIError {
+                if case .unauthorized = e { throw e }
+                lastError = e
+            } catch {
+                lastError = error
+            }
+        }
+        throw lastError
+    }
+
+    /// 日志文本：新版 GET api/logs/detail?path=<目录>&file=<文件名>；旧版 GET api/logs/<目录>/<文件名>
     func fetchLogContent(path: String, file: String) async throws -> String {
-        let data = try await request("GET", "api/logs/detail", query: ["path": path, "file": file])
-        if let s = data as? String { return s }
-        let d = J.dict(data)
-        if let s = J.first(d, ["content", "data", "text"]) as? String { return s }
-        return ""
+        var lastError: Error = APIError.server(code: 400, message: "读取日志失败")
+        do {
+            let data = try await request("GET", "api/logs/detail", query: ["path": path, "file": file])
+            if let s = data as? String { return s }
+            let d = J.dict(data)
+            if let s = J.first(d, ["content", "data", "text"]) as? String { return s }
+            if data is [String: Any] { return "" }
+        } catch let e as APIError {
+            if case .unauthorized = e { throw e }
+            lastError = e
+        } catch {
+            lastError = error
+        }
+        let legacyPath = path.isEmpty ? "api/logs/\(file)" : "api/logs/\(path)/\(file)"
+        do {
+            let data = try await request("GET", legacyPath, query: [:])
+            if let s = data as? String { return s }
+            let d = J.dict(data)
+            if let s = J.first(d, ["content", "data", "text"]) as? String { return s }
+            return ""
+        } catch let e as APIError {
+            if case .unauthorized = e { throw e }
+            throw e
+        } catch {
+            throw lastError
+        }
     }
 
     /// GET /api/user/login-log → 登录记录

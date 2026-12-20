@@ -6,7 +6,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 APP_NAME="QLDock"
 BUNDLE_ID="${BUNDLE_ID:-com.qinglongwu.dock.ios.native}"
-VERSION="${VERSION:-3.0.0}"
+VERSION="${VERSION:-1.0}"
 BUILD_NUMBER="${BUILD_NUMBER:-1}"
 MIN_IOS="${MIN_IOS:-15.0}"
 OUT_DIR="$ROOT/build"

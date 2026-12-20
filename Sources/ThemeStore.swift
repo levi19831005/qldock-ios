@@ -126,9 +126,9 @@ final class ThemeStore: ObservableObject {
         case ..<0.85: return .small
         case ..<0.95: return .medium
         case ..<1.08: return .large
-        case ..<1.2: return .xLarge
-        case ..<1.32: return .xxLarge
-        default: return .xxxLarge
+        case ..<1.2: return .extraLarge
+        case ..<1.32: return .extraExtraLarge
+        default: return .extraExtraExtraLarge
         }
     }
 }

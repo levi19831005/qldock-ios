@@ -105,7 +105,7 @@ struct OtherView: View {
     }
 
     private var dashboardEntry: some View {
-        NavigationLink(destination: DashboardView()) {
+        NavigationLink(destination: DashboardView(showsBack: true)) {
             HStack(spacing: 12) {
                 QLIcon(name: "icon_dashboard_checked", fallback: "chart.bar.xaxis", size: 30)
                     .frame(width: 30, height: 30)
@@ -332,7 +332,7 @@ struct ServerEditView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .navigationBarLeading) {
-                Button("取消") { dismiss() }
+                Button("取消") { dismiss() }.foregroundColor(.white)
             }
         }
     }

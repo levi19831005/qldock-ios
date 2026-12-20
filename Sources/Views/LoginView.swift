@@ -192,7 +192,7 @@ struct ServerPickerSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
-                    Button("关闭") { dismiss() }
+                    Button("关闭") { dismiss() }.foregroundColor(.white)
                 }
             }
         }

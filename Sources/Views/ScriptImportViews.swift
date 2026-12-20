@@ -73,7 +73,7 @@ struct ScriptRemoteImportView: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.caption).foregroundColor(QLTheme.desc)
             TextField(placeholder, text: text)
-                .font(.system(size: 15))
+                .font(.system(size: QLTheme.fs(15)))
                 .keyboardType(keyboard)
                 .autocapitalization(.none)
                 .disableAutocorrection(true)
@@ -139,7 +139,7 @@ struct ScriptNewFolderView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("文件夹名称").font(.caption).foregroundColor(QLTheme.desc)
                         TextField("如 my_scripts", text: $name)
-                            .font(.system(size: 15))
+                            .font(.system(size: QLTheme.fs(15)))
                             .autocapitalization(.none)
                             .disableAutocorrection(true)
                     }

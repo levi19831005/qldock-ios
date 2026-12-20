@@ -94,7 +94,7 @@ struct DashboardView: View {
                 ForEach(data.running) { task in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(task.name)
-                            .font(.system(size: 15))
+                            .font(.system(size: QLTheme.fs(15)))
                             .foregroundColor(QLTheme.title)
                             .lineLimit(1)
                         if !task.detail.isEmpty {
@@ -260,7 +260,7 @@ struct RankRow: View {
     var body: some View {
         HStack {
             Text(item.name)
-                .font(.system(size: 15))
+                .font(.system(size: QLTheme.fs(15)))
                 .foregroundColor(QLTheme.title)
                 .lineLimit(1)
             Spacer(minLength: 8)

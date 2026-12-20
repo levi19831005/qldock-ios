@@ -61,11 +61,13 @@ struct CronListView: View {
                     title: headerTitle,
                     leftText: editMode ? "完成" : "编辑",
                     onLeft: { toggleEditMode() },
-                    rightText: editMode ? (allSelected ? "全不选" : "全选") : nil,
-                    rightSymbol: editMode ? nil : "plus",
-                    onRight: {
-                        if editMode { toggleSelectAll() } else { showNew = true }
-                    }
+                    buttons: [
+                        QLHeaderButton(text: editMode ? (allSelected ? "全不选" : "全选") : nil,
+                                       symbol: editMode ? nil : "plus",
+                                       action: {
+                                           if editMode { toggleSelectAll() } else { showNew = true }
+                                       })
+                    ]
                 )
                 QLSearchCell(text: $search)
                 QLSegmentedControl(items: tabs, selection: $tab)

@@ -2,13 +2,14 @@ import SwiftUI
 
 struct RootView: View {
     @EnvironmentObject var app: AppState
+    @StateObject private var theme = ThemeStore.shared
 
     var body: some View {
         Group {
             if app.isBootstrapping {
                 VStack(spacing: 14) {
                     Image(systemName: "clock.arrow.circlepath")
-                        .font(.system(size: 48))
+                        .font(.system(size: QLTheme.fs(48)))
                         .foregroundColor(QLTheme.primary)
                     Text("青龙")
                         .font(.title2.bold())
@@ -21,6 +22,8 @@ struct RootView: View {
                 LoginView()
             }
         }
+        .id(theme.themeRevision)
+        .environment(\.sizeCategory, theme.sizeCategory)
         .task { await app.bootstrap() }
     }
 }

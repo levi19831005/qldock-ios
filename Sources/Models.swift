@@ -289,6 +289,7 @@ struct Dependency: Identifiable {
     var type: Int
     var remark: String
     var status: Int
+    var created: String
 
     var typeText: String {
         switch type {
@@ -319,6 +320,65 @@ struct Dependency: Identifiable {
         type = J.int(json["type"])
         remark = J.str(json["remark"])
         status = J.int(json["status"])
+        created = J.str(J.first(json, ["created", "createdAt", "timestamp"]))
+    }
+}
+
+// MARK: - 日志目录
+
+struct LogFileItem: Identifiable {
+    let id = UUID()
+    let name: String
+    /// 日志所属目录（相对 /ql/log，顶层文件为空串）
+    let dir: String
+}
+
+struct LogDir: Identifiable {
+    let id = UUID()
+    let name: String
+    var files: [LogFileItem]
+
+    /// 解析 /api/logs 返回的目录树：目录节点带 children（文件），兼容 files 字符串数组
+    static func parse(_ list: [Any]) -> [LogDir] {
+        var out: [LogDir] = []
+        var loose: [LogFileItem] = []
+        for raw in list {
+            let d = J.dict(raw)
+            let title = J.str(J.first(d, ["title", "name", "label"]))
+            let type = J.str(d["type"]).lowercased()
+            let isDir = type == "directory" || type == "dir" || d["children"] != nil || d["files"] != nil
+            if isDir {
+                var files: [LogFileItem] = []
+                for ch in J.arr(d["children"]) {
+                    let cd = J.dict(ch)
+                    let ct = J.str(cd["type"]).lowercased()
+                    let cname = J.str(J.first(cd, ["title", "name"]))
+                    if ct == "directory" || cd["children"] != nil {
+                        for sub in J.arr(cd["children"]) {
+                            let sd = J.dict(sub)
+                            let sname = J.str(J.first(sd, ["title", "name"]))
+                            if !sname.isEmpty {
+                                files.append(LogFileItem(name: sname, dir: title + "/" + cname))
+                            }
+                        }
+                    } else if !cname.isEmpty {
+                        files.append(LogFileItem(name: cname, dir: title))
+                    }
+                }
+                for f in J.arr(d["files"]) {
+                    if let s = f as? String, !s.isEmpty {
+                        files.append(LogFileItem(name: s, dir: title))
+                    }
+                }
+                out.append(LogDir(name: title, files: files))
+            } else if !title.isEmpty {
+                loose.append(LogFileItem(name: title, dir: ""))
+            }
+        }
+        if !loose.isEmpty {
+            out.insert(LogDir(name: "日志文件", files: loose), at: 0)
+        }
+        return out
     }
 }
 

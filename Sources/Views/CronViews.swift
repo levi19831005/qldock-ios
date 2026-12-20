@@ -1,4 +1,4 @@
-import SwiftUI
+﻿import SwiftUI
 import UIKit
 
 // MARK: - 列表（复刻旧客户端白色主题「定时任务」页）
@@ -469,6 +469,7 @@ struct CronDetailView: View {
             .padding(15)
         }
         .background(QLTheme.pageBackground.ignoresSafeArea())
+        .navigationBarHidden(false)
         .navigationTitle("任务详情")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -791,6 +792,7 @@ struct CronLogView: View {
             .padding(15)
         }
         .background(QLTheme.pageBackground.ignoresSafeArea())
+        .navigationBarHidden(false)
         .navigationTitle(name.isEmpty ? "任务日志" : "日志 · \(name)")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -814,3 +816,4 @@ struct CronLogView: View {
         loading = false
     }
 }
+

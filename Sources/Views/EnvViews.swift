@@ -59,19 +59,21 @@ struct EnvListView: View {
                     editMode.toggle()
                     selected.removeAll()
                 },
-                rightText: editMode ? (allSelected ? "全不选" : "全选") : nil,
-                rightSymbol: editMode ? nil : "plus",
-                onRight: {
-                    if editMode {
-                        if allSelected {
-                            selected.removeAll()
-                        } else {
-                            selected = Set(filtered.map { $0.id })
-                        }
-                    } else {
-                        editorRoute = EnvRoute(env: nil)
-                    }
-                }
+                buttons: [
+                    QLHeaderButton(text: editMode ? (allSelected ? "全不选" : "全选") : nil,
+                                   symbol: editMode ? nil : "plus",
+                                   action: {
+                                       if editMode {
+                                           if allSelected {
+                                               selected.removeAll()
+                                           } else {
+                                               selected = Set(filtered.map { $0.id })
+                                           }
+                                       } else {
+                                           editorRoute = EnvRoute(env: nil)
+                                       }
+                                   })
+                ]
             )
             QLSearchCell(text: $search)
             QLSegmentedControl(items: tabs, selection: $tab)

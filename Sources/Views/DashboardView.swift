@@ -3,6 +3,7 @@ import SwiftUI
 /// 仪表盘（新增栏目）：概览 / 趋势 / 排行 / 运行中 / 系统资源
 struct DashboardView: View {
     @EnvironmentObject var app: AppState
+    var showsBack: Bool = false
     @State private var data = DashboardData()
     @State private var loading = false
     @State private var errorText: String?
@@ -52,9 +53,10 @@ struct DashboardView: View {
         .background(QLTheme.pageBackground)
         .navigationTitle("仪表盘")
         .navigationBarTitleDisplayMode(.inline)
+        .qlBackButton(showsBack)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
-                Button { Task { await load() } } label: { Image(systemName: "arrow.clockwise") }
+                Button { Task { await load() } } label: { Image(systemName: "arrow.clockwise") }.foregroundColor(.white)
             }
         }
         .refreshable { await load() }

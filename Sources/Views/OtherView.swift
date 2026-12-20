@@ -1,4 +1,4 @@
-import SwiftUI
+﻿import SwiftUI
 
 /// 「我的」页：账号信息 + 仪表盘入口 + 各类功能入口（仿旧客户端「我的」卡片布局）
 struct OtherView: View {
@@ -12,13 +12,12 @@ struct OtherView: View {
                 accountCard
                 dashboardEntry
                 featureGrid
+                settingsCard
                 serverCard
-                aboutCard
-                logoutButton
             }
             .padding(15)
         }
-        .background(QLTheme.pageBackground)
+        .background(QLTheme.pageBackground.ignoresSafeArea())
         .navigationTitle("我的")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showAdd) {
@@ -27,23 +26,17 @@ struct OtherView: View {
             }
             .environmentObject(app)
         }
-        .alert(isPresented: $confirmLogout) {
-            Alert(title: Text("退出登录"),
-                  message: Text("将清除本机保存的登录凭据。"),
-                  primaryButton: .destructive(Text("退出")) { app.logout() },
-                  secondaryButton: .cancel())
-        }
     }
 
     private var accountCard: some View {
         QLCard {
             HStack(spacing: 12) {
                 Image(systemName: "person.crop.circle.fill")
-                    .font(.system(size: 42))
+                    .font(.system(size: QLTheme.fs(42)))
                     .foregroundColor(QLTheme.primary)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(app.username.isEmpty ? "未登录" : app.username)
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(.system(size: QLTheme.fs(17), weight: .semibold))
                         .foregroundColor(QLTheme.title)
                     Text(app.currentServer?.address ?? "未连接面板")
                         .font(.caption)
@@ -62,11 +55,11 @@ struct OtherView: View {
                 QLIcon(name: "icon_dashboard_checked", fallback: "chart.bar.xaxis", size: 30)
                     .frame(width: 30, height: 30)
                 Text("仪表盘")
-                    .font(.system(size: 16))
+                    .font(.system(size: QLTheme.fs(16)))
                     .foregroundColor(QLTheme.title)
                 Spacer()
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.system(size: QLTheme.fs(12), weight: .semibold))
                     .foregroundColor(QLTheme.hint)
             }
             .padding(.horizontal, 15)
@@ -117,10 +110,10 @@ struct OtherView: View {
     private func gridCell(icon: String, title: String) -> some View {
         VStack(spacing: 8) {
             Image(systemName: icon)
-                .font(.system(size: 26))
+                .font(.system(size: QLTheme.fs(26)))
                 .foregroundColor(QLTheme.primary)
             Text(title)
-                .font(.system(size: 15))
+                .font(.system(size: QLTheme.fs(15)))
                 .foregroundColor(QLTheme.title)
         }
         .frame(maxWidth: .infinity)
@@ -133,7 +126,7 @@ struct OtherView: View {
         QLCard {
             VStack(spacing: 0) {
                 Text("多账号设置")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.system(size: QLTheme.fs(15), weight: .semibold))
                     .foregroundColor(QLTheme.title)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 15)
@@ -147,7 +140,7 @@ struct OtherView: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(srv.name)
-                                    .font(.system(size: 15))
+                                    .font(.system(size: QLTheme.fs(15)))
                                     .foregroundColor(QLTheme.title)
                                 Text("\(srv.address) · \(srv.username)")
                                     .font(.caption)
@@ -176,7 +169,7 @@ struct OtherView: View {
                             .foregroundColor(QLTheme.primary)
                             .frame(width: 24)
                         Text("添加服务器")
-                            .font(.system(size: 15))
+                            .font(.system(size: QLTheme.fs(15)))
                             .foregroundColor(QLTheme.title)
                         Spacer()
                     }
@@ -189,46 +182,46 @@ struct OtherView: View {
         }
     }
 
-    private var aboutCard: some View {
+    private var settingsCard: some View {
         QLCard {
             VStack(spacing: 0) {
-                InfoRow(title: "应用", value: "青龙 · iOS 原生复刻")
-                    .padding(.horizontal, 15)
-                    .padding(.top, 15)
-                    .padding(.bottom, 8)
-                QLDivider(inset: 15)
-                InfoRow(title: "版本", value: "3.0.0 (1)")
-                    .padding(.horizontal, 15)
-                    .padding(.vertical, 8)
-                QLDivider(inset: 15)
-                InfoRow(title: "界面", value: "参照青龙客户端 3.0.0 (ayoulx/qinglong-app)")
-                    .padding(.horizontal, 15)
-                    .padding(.vertical, 8)
-                QLDivider(inset: 15)
-                InfoRow(title: "说明", value: "开源免费，无授权校验；接口按青龙面板 2.x/3.x 官方 API 对接。")
-                    .padding(.horizontal, 15)
-                    .padding(.top, 8)
-                    .padding(.bottom, 15)
+                NavigationLink(destination: TextSizeView()) {
+                    menuRow(icon: "textformat.size", title: "字体大小")
+                }
+                .buttonStyle(.plain)
+                QLDivider(inset: 50)
+                NavigationLink(destination: SettingsView()) {
+                    menuRow(icon: "gearshape.fill", title: "系统设置")
+                }
+                .buttonStyle(.plain)
+                QLDivider(inset: 50)
+                NavigationLink(destination: AboutView()) {
+                    menuRow(icon: "info.circle.fill", title: "关于软件")
+                }
+                .buttonStyle(.plain)
             }
         }
     }
 
-    private var logoutButton: some View {
-        Button {
-            confirmLogout = true
-        } label: {
-            Text("退出登录")
-                .font(.system(size: 16, weight: .medium))
-                .foregroundColor(QLTheme.danger)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 14)
-                .background(QLTheme.cardBackground)
-                .cornerRadius(10)
+    private func menuRow(icon: String, title: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon)
+                .font(.system(size: QLTheme.fs(16)))
+                .foregroundColor(QLTheme.primary)
+                .frame(width: 22)
+            Text(title)
+                .font(.system(size: QLTheme.fs(16)))
+                .foregroundColor(QLTheme.title)
+            Spacer()
+            Image(systemName: "chevron.right")
+                .font(.system(size: QLTheme.fs(12), weight: .semibold))
+                .foregroundColor(QLTheme.hint)
         }
-        .buttonStyle(.plain)
+        .padding(.horizontal, 15)
+        .padding(.vertical, 14)
+        .contentShape(Rectangle())
     }
 }
-
 struct ServerEditView: View {
     @EnvironmentObject var app: AppState
     @Environment(\.dismiss) private var dismiss
@@ -298,7 +291,7 @@ struct ServerEditView: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.caption).foregroundColor(QLTheme.desc)
             TextField("", text: text)
-                .font(.system(size: 15))
+                .font(.system(size: QLTheme.fs(15)))
                 .autocapitalization(.none)
                 .disableAutocorrection(true)
         }
@@ -321,3 +314,4 @@ struct ServerEditView: View {
         }
     }
 }
+

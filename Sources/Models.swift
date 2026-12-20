@@ -67,6 +67,57 @@ func formatEpochMs(_ ms: Double) -> String {
     return f.string(from: date)
 }
 
+/// 旧客户端 Utils.formatMessageTime：今天 → 上午/下午 H:mm，昨天 → 昨天 H:mm，其余 → M/d H:mm / yyyy/M/d HH:mm
+func formatMessageTime(_ time: Double) -> String {
+    if time <= 0 { return "-" }
+    let ms = time < 10_000_000_000 ? time * 1000 : time
+    let d = Date(timeIntervalSince1970: ms / 1000)
+    let cal = Calendar.current
+    let now = Date()
+    let f = DateFormatter()
+    f.locale = Locale(identifier: "zh_CN")
+    let cy = cal.component(.year, from: now)
+    let dy = cal.component(.year, from: d)
+    if cy == dy {
+        let cm = cal.component(.month, from: now)
+        let dm = cal.component(.month, from: d)
+        if cm != dm {
+            f.dateFormat = "M/d H:mm"
+            return f.string(from: d)
+        }
+        let cd = cal.component(.day, from: now)
+        let dd = cal.component(.day, from: d)
+        if cd == dd {
+            let h = cal.component(.hour, from: d)
+            f.dateFormat = h <= 12 ? "上午 H:mm" : "下午 H:mm"
+            return f.string(from: d)
+        } else if dd == cd - 1 {
+            f.dateFormat = "昨天 H:mm"
+            return f.string(from: d)
+        }
+        f.dateFormat = "M/d H:mm"
+        return f.string(from: d)
+    }
+    f.dateFormat = "yyyy/M/d HH:mm"
+    return f.string(from: d)
+}
+
+/// 把接口返回的时间（毫秒/秒时间戳字符串、ISO 字符串、GMT 字符串）格式化成旧客户端样式
+func formatMessageTimeText(_ raw: String) -> String {
+    let s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    if s.isEmpty || s == "0" || s.lowercased() == "null" { return "-" }
+    if let num = Double(s) { return formatMessageTime(num) }
+    let iso = ISO8601DateFormatter()
+    if let d = iso.date(from: s) { return formatMessageTime(d.timeIntervalSince1970 * 1000) }
+    let f = DateFormatter()
+    f.locale = Locale(identifier: "en_US_POSIX")
+    for fmt in ["yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd HH:mm", "yyyy/MM/dd HH:mm:ss", "yyyy/MM/dd HH:mm"] {
+        f.dateFormat = fmt
+        if let d = f.date(from: s) { return formatMessageTime(d.timeIntervalSince1970 * 1000) }
+    }
+    return s
+}
+
 // MARK: - 服务器
 
 struct ServerConfig: Codable, Identifiable, Equatable {
@@ -94,11 +145,23 @@ struct Cron: Identifiable {
     var updatedAt: String
     var raw: [String: Any]
 
-    var enabled: Bool {
-        if let d = isDisabledFlag { return !d }
-        return status == 0
+    /// 是否已禁用（面板 isDisabled = 1，或 status = 2）
+    var isDisabled: Bool {
+        if let d = isDisabledFlag { return d }
+        return status == 2
     }
-    var statusText: String { enabled ? "已启用" : "已禁用" }
+    var enabled: Bool { !isDisabled }
+    /// 青龙 CrontabStatus：running = 0, idle = 1, disabled = 2, queued = 3
+    var isRunning: Bool { status == 0 && !isDisabled }
+    /// 是否运行过（last_running_time 为空或 0 视为「未使用」）
+    var hasRun: Bool {
+        let s = lastRunningTime.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !(s.isEmpty || s == "0" || s.lowercased() == "null")
+    }
+    var statusText: String {
+        if isRunning { return "运行中" }
+        return isDisabled ? "已禁用" : "已启用"
+    }
 
     init(json: [String: Any]) {
         raw = json

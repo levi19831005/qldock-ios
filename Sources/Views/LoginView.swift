@@ -43,10 +43,10 @@ struct LoginView: View {
     private var header: some View {
         VStack(spacing: 10) {
             Image(systemName: "clock.arrow.circlepath")
-                .font(.system(size: 52))
+                .font(.system(size: QLTheme.fs(52)))
                 .foregroundColor(QLTheme.primary)
             Text("青龙")
-                .font(.system(size: 24, weight: .bold))
+                .font(.system(size: QLTheme.fs(24), weight: .bold))
                 .foregroundColor(QLTheme.title)
             Text("开源免费的青龙面板客户端 · iOS 原生复刻")
                 .font(.caption)
@@ -65,7 +65,7 @@ struct LoginView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("青龙登录密码").font(.caption).foregroundColor(QLTheme.desc)
                     SecureField("", text: $password)
-                        .font(.system(size: 15))
+                        .font(.system(size: QLTheme.fs(15)))
                 }
                 if app.twoFactorRequired {
                     Divider()
@@ -86,11 +86,11 @@ struct LoginView: View {
                                 .foregroundColor(QLTheme.primary)
                                 .frame(width: 24)
                             Text("选择已保存的服务器")
-                                .font(.system(size: 15))
+                                .font(.system(size: QLTheme.fs(15)))
                                 .foregroundColor(QLTheme.title)
                             Spacer()
                             Image(systemName: "chevron.right")
-                                .font(.system(size: 12, weight: .semibold))
+                                .font(.system(size: QLTheme.fs(12), weight: .semibold))
                                 .foregroundColor(QLTheme.hint)
                         }
                         .padding(.vertical, 4)
@@ -143,7 +143,7 @@ struct LoginView: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.caption).foregroundColor(QLTheme.desc)
             TextField(placeholder, text: text)
-                .font(.system(size: 15))
+                .font(.system(size: QLTheme.fs(15)))
                 .keyboardType(keyboard)
                 .autocapitalization(.none)
                 .disableAutocorrection(true)
@@ -176,7 +176,7 @@ struct ServerPickerSheet: View {
                     } label: {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(srv.name)
-                                .font(.system(size: 15, weight: .medium))
+                                .font(.system(size: QLTheme.fs(15), weight: .medium))
                                 .foregroundColor(QLTheme.title)
                             Text("\(srv.address) · \(srv.username)")
                                 .font(.caption)

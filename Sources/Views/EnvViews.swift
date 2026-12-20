@@ -182,16 +182,19 @@ struct EnvListView: View {
                         .padding(.vertical, 1)
                         .overlay(RoundedRectangle(cornerRadius: 3).stroke(QLTheme.desc, lineWidth: 1))
                     Spacer().frame(width: 5)
-                    Text(env.name)
-                        .font(.system(size: QLTheme.fs(16)))
-                        .foregroundColor(QLTheme.title)
-                        .lineLimit(1)
-                    if !env.remarks.isEmpty {
-                        Text("(\(env.remarks))")
-                            .font(.system(size: QLTheme.fs(14)))
-                            .foregroundColor(QLTheme.desc)
+                    HStack(spacing: 0) {
+                        Text(env.name)
+                            .font(.system(size: QLTheme.fs(16)))
+                            .foregroundColor(QLTheme.title)
                             .lineLimit(1)
+                        if !env.remarks.isEmpty {
+                            Text("(\(env.remarks))")
+                                .font(.system(size: QLTheme.fs(14)))
+                                .foregroundColor(QLTheme.desc)
+                                .lineLimit(1)
+                        }
                     }
+                    .frame(maxWidth: UIScreen.main.bounds.width * 0.46, alignment: .leading)
                     Spacer().frame(width: 7)
                     if env.enabled {
                         QLTag(text: "已启用", color: QLTheme.primary)

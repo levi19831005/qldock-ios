@@ -1,5 +1,6 @@
 import Foundation
 import Combine
+import UIKit
 
 final class AppState: ObservableObject {
     @Published var servers: [ServerConfig] = []
@@ -10,12 +11,57 @@ final class AppState: ObservableObject {
     @Published var twoFactorRequired = false
     @Published var busy = false
     @Published var loginError: String?
+    /// 个人资料（可在「我的」页修改）
+    @Published var nickname: String = ""
+    @Published var avatarImage: UIImage? = nil
 
     private var client: APIClient?
     private let defaults = UserDefaults.standard
     private let serversKey = "qldock.servers"
     private let currentKey = "qldock.currentServer"
     private var didBootstrap = false
+    private let nicknameKey = "ql.profile.nickname"
+
+    private var avatarPath: String {
+        let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        return dir.appendingPathComponent("avatar.jpg").path
+    }
+
+    /// 读取本地保存的头像与昵称
+    func loadProfile() {
+        nickname = defaults.string(forKey: nicknameKey) ?? ""
+        if let img = UIImage(contentsOfFile: avatarPath) {
+            avatarImage = img
+        } else {
+            avatarImage = nil
+        }
+    }
+
+    func saveNickname(_ n: String) {
+        let v = n.trimmingCharacters(in: .whitespacesAndNewlines)
+        nickname = v
+        defaults.set(v, forKey: nicknameKey)
+    }
+
+    func saveAvatar(_ image: UIImage) {
+        let side: CGFloat = 360
+        let size = image.size
+        let scale = min(1, side / max(size.width, size.height, 1))
+        let target = CGSize(width: size.width * scale, height: size.height * scale)
+        let renderer = UIGraphicsImageRenderer(size: target)
+        let resized = renderer.image { _ in image.draw(in: CGRect(origin: .zero, size: target)) }
+        if let data = resized.jpegData(compressionQuality: 0.85) {
+            try? data.write(to: URL(fileURLWithPath: avatarPath), options: .atomic)
+            avatarImage = UIImage(contentsOfFile: avatarPath) ?? resized
+        }
+    }
+
+    func clearProfile() {
+        defaults.removeObject(forKey: nicknameKey)
+        try? FileManager.default.removeItem(atPath: avatarPath)
+        nickname = ""
+        avatarImage = nil
+    }
 
     var api: APIClient { client! }
 
@@ -63,6 +109,7 @@ final class AppState: ObservableObject {
         if didBootstrap { return }
         didBootstrap = true
         loadServers()
+        loadProfile()
 
         guard let srv = currentServer,
               let token = KeychainStore.read(account: tokenAccount(srv.id)), !token.isEmpty,
@@ -243,6 +290,7 @@ final class AppState: ObservableObject {
         let d = UserDefaults.standard
         d.removeObject(forKey: serversKey)
         d.removeObject(forKey: currentKey)
+        clearProfile()
         ThemeStore.shared.resetToDefaults()
         d.synchronize()
 

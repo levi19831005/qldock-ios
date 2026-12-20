@@ -4,7 +4,14 @@
 struct OtherView: View {
     @EnvironmentObject var app: AppState
     @State private var showAdd = false
-    @State private var confirmLogout = false
+    @State private var showAvatarPicker = false
+    @State private var showNameEditor = false
+    @State private var pickedImage: UIImage?
+
+    private var displayName: String {
+        if !app.nickname.isEmpty { return app.nickname }
+        return app.username.isEmpty ? "未登录" : app.username
+    }
 
     var body: some View {
         ScrollView {
@@ -26,18 +33,66 @@ struct OtherView: View {
             }
             .environmentObject(app)
         }
+        .sheet(isPresented: $showAvatarPicker) {
+            ImagePicker(image: $pickedImage)
+        }
+        .sheet(isPresented: $showNameEditor) {
+            NavigationView {
+                NicknameEditView()
+            }
+            .environmentObject(app)
+        }
+        .onChange(of: pickedImage) { img in
+            if let img = img {
+                app.saveAvatar(img)
+                pickedImage = nil
+            }
+        }
     }
 
     private var accountCard: some View {
         QLCard {
             HStack(spacing: 12) {
-                Image(systemName: "person.crop.circle.fill")
-                    .font(.system(size: QLTheme.fs(42)))
-                    .foregroundColor(QLTheme.primary)
+                Button {
+                    showAvatarPicker = true
+                } label: {
+                    ZStack(alignment: .bottomTrailing) {
+                        if let img = app.avatarImage {
+                            Image(uiImage: img)
+                                .resizable()
+                                .scaledToFill()
+                                .frame(width: 56, height: 56)
+                                .clipShape(RoundedRectangle(cornerRadius: 12))
+                        } else {
+                            Image(systemName: "person.crop.circle.fill")
+                                .font(.system(size: QLTheme.fs(48)))
+                                .foregroundColor(QLTheme.primary)
+                                .frame(width: 56, height: 56)
+                        }
+                        Image(systemName: "camera.circle.fill")
+                            .font(.system(size: 17))
+                            .foregroundColor(QLTheme.primary)
+                            .background(Circle().fill(QLTheme.cardBackground))
+                            .offset(x: 4, y: 4)
+                    }
+                }
+                .buttonStyle(.plain)
+
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(app.username.isEmpty ? "未登录" : app.username)
-                        .font(.system(size: QLTheme.fs(17), weight: .semibold))
-                        .foregroundColor(QLTheme.title)
+                    Button {
+                        showNameEditor = true
+                    } label: {
+                        HStack(spacing: 5) {
+                            Text(displayName)
+                                .font(.system(size: QLTheme.fs(17), weight: .semibold))
+                                .foregroundColor(QLTheme.title)
+                                .lineLimit(1)
+                            Image(systemName: "pencil")
+                                .font(.system(size: QLTheme.fs(12)))
+                                .foregroundColor(QLTheme.desc)
+                        }
+                    }
+                    .buttonStyle(.plain)
                     Text(app.currentServer?.address ?? "未连接面板")
                         .font(.caption)
                         .foregroundColor(QLTheme.desc)
@@ -99,8 +154,8 @@ struct OtherView: View {
                 }
                 .buttonStyle(.plain)
 
-                NavigationLink(destination: ConfigFilesView()) {
-                    gridCell(icon: "folder.fill", title: "配置文件")
+                NavigationLink(destination: TextSizeView()) {
+                    gridCell(icon: "textformat.size", title: "字体大小")
                 }
                 .buttonStyle(.plain)
             }
@@ -185,11 +240,6 @@ struct OtherView: View {
     private var settingsCard: some View {
         QLCard {
             VStack(spacing: 0) {
-                NavigationLink(destination: TextSizeView()) {
-                    menuRow(icon: "textformat.size", title: "字体大小")
-                }
-                .buttonStyle(.plain)
-                QLDivider(inset: 50)
                 NavigationLink(destination: SettingsView()) {
                     menuRow(icon: "gearshape.fill", title: "系统设置")
                 }

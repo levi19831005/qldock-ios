@@ -3,55 +3,81 @@ import SwiftUI
 import UIKit
 
 /// 青龙助手配色（对齐旧版青龙客户端 3.0.0 / 上游 ayoulx/qinglong-app）
+/// 主色跟随「自定义颜色主题」，其余颜色为动态色（浅色/暗色自动切换）
 enum QLTheme {
-    // 主题色
-    static let primary = Color(hex: 0x20B54F)
-    static let primaryDark = Color(hex: 0x099657)
+    // MARK: 主题色（可自定义）
+    static var accent: Color { Color(hex: ThemeStore.shared.accentHex) }
+    static var accentUI: UIColor { UIColor(hex: ThemeStore.shared.accentHex) }
+    static var primary: Color { accent }
+    static var primaryDark: Color { Color(uiColor: accentUI.darker(0.28)) }
 
-    // AppBar 渐变
-    static let appBarTop = UIColor(hex: 0x5DD16F)
-    static let appBarBottom = UIColor(hex: 0x099657)
+    // AppBar 渐变（由主色推导，默认主色时接近 #5DD16F → #099657）
+    static var appBarTop: UIColor { accentUI.lighter(0.28) }
+    static var appBarBottom: UIColor { accentUI.darker(0.20) }
     static var appBarGradient: LinearGradient {
-        LinearGradient(colors: [Color(hex: 0x5DD16F), Color(hex: 0x099657)], startPoint: .top, endPoint: .bottom)
+        LinearGradient(colors: [Color(uiColor: appBarTop), Color(uiColor: appBarBottom)],
+                       startPoint: .top, endPoint: .bottom)
     }
 
-    // 底栏图标
-    static let tabInactive = Color(hex: 0xBABABA)
-    static let tabActive = Color(hex: 0x33B363)
+    // MARK: 底栏
+    static let tabInactive = Color.dyn(0xBABABA, 0x6B6B6B)
+    static var tabActive: Color { accent }
 
-    // 背景 / 卡片
-    static let pageBackground = Color(hex: 0xF5F5F5)
-    static let cardBackground = Color.white
-    static let separator = Color(hex: 0xE0E0E0)
+    // MARK: 通用页面 / 卡片
+    static let pageBackground = Color.dyn(0xF5F5F5, 0x000000)
+    static let cardBackground = Color.dyn(0xFFFFFF, 0x1C1C1E)
+    static let separator = Color.dyn(0xE5E5E5, 0x333333)
     static let separatorDark = Color(hex: 0x333333)
 
-    // 文字
-    static let title = Color(hex: 0x1A1A1A)
-    static let desc = Color(hex: 0xB3B3B3)
-    static let hint = Color(hex: 0xBBBBBB)
+    // MARK: 文字
+    static let title = Color.dyn(0x1A1A1A, 0xFFFFFF)
+    static let desc = Color.dyn(0xB3B3B3, 0x9A9A9A)
+    static let hint = Color.dyn(0xBBBBBB, 0x6E6E6E)
 
-    // 状态色
+    // MARK: 复刻旧客户端「白色主题」列表页
+    /// 列表页底色（白色主题为纯白）
+    static let listBackground = Color.dyn(0xFFFFFF, 0x000000)
+    /// 顶部栏 + 搜索区底色（白色主题 #F1F1F1）
+    static let listHeader = Color.dyn(0xF1F1F1, 0x111111)
+    /// 顶部栏标题（白色主题 #333333）
+    static let listHeaderTitle = Color.dyn(0x333333, 0xFFFFFF)
+    /// 分段控件轨道
+    static let segmentTrack = Color.dyn(0xF0F0F0, 0x2C2C2E)
+    /// 分段控件选中滑块
+    static let segmentThumb = Color.dyn(0xFFFFFF, 0x48484A)
+    /// 置顶任务行底色（旧客户端 pinColor = #F1F1F1）
+    static let pinnedRow = Color.dyn(0xF1F1F1, 0x202020)
+    /// 列表分割线
+    static let rowDivider = Color.dyn(0xE0E0E0, 0x2C2C2E)
+    /// 状态标签：已禁用
+    static let badgeRed = Color(hex: 0xFB5858)
+
+    // MARK: 状态色
     static let danger = Color(hex: 0xEA4D3E)
     static let warning = Color(hex: 0xF19A39)
     static let success = Color(hex: 0x5D5E70)
     static let purple = Color(hex: 0xA356D6)
 
-    /// 导航栏渐变图（Flutter 端 AppBar 用的是同款 #5DD16F → #099657 渐变）
+    /// 字号缩放（字体大小设置）
+    static func fs(_ base: CGFloat) -> CGFloat { base * ThemeStore.shared.textScale }
+
+    /// 导航栏渐变图（浅色主题）
     static func navBarGradientImage() -> UIImage {
         let size = CGSize(width: 4, height: 88)
+        let top = appBarTop
+        let bottom = appBarBottom
         let base = UIGraphicsImageRenderer(size: size).image { ctx in
             let cg = ctx.cgContext
             cg.drawLinearGradient(
                 CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
-                           colors: [appBarTop.cgColor, appBarBottom.cgColor] as CFArray,
+                           colors: [top.cgColor, bottom.cgColor] as CFArray,
                            locations: [0, 1])!,
                 start: .zero,
                 end: CGPoint(x: 0, y: size.height),
                 options: []
             )
         }
-        return base.resizableImage(withCapInsets: UIEdgeInsets(top: 0, left: 0, bottom: 0, right: 0),
-                                    resizingMode: .stretch)
+        return base.resizableImage(withCapInsets: .zero, resizingMode: .stretch)
     }
 }
 
@@ -64,6 +90,13 @@ extension Color {
             blue: Double(hex & 0xFF) / 255.0,
             opacity: 1.0
         )
+    }
+
+    /// 动态色：浅色 / 暗色
+    static func dyn(_ light: UInt32, _ dark: UInt32) -> Color {
+        Color(uiColor: UIColor { trait in
+            trait.userInterfaceStyle == .dark ? UIColor(hex: dark) : UIColor(hex: light)
+        })
     }
 }
 
@@ -134,7 +167,7 @@ struct QLGroupTitle: View {
     let text: String
     var body: some View {
         Text(text)
-            .font(.system(size: 13, weight: .semibold))
+            .font(.system(size: QLTheme.fs(13), weight: .semibold))
             .foregroundColor(QLTheme.primary)
             .padding(.leading, 16)
             .padding(.top, 14)

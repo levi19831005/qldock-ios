@@ -22,7 +22,6 @@ struct RootView: View {
                 LoginView()
             }
         }
-        .id(theme.themeRevision)
         .environment(\.sizeCategory, theme.sizeCategory)
         .task { await app.bootstrap() }
     }

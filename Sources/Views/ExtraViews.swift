@@ -378,7 +378,7 @@ struct AddDependencyView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .navigationBarLeading) {
-                Button("取消") { dismiss() }
+                Button("取消") { dismiss() }.foregroundColor(.white)
             }
         }
     }
@@ -495,6 +495,7 @@ struct SubscriptionListView: View {
         .background(QLTheme.pageBackground)
         .navigationTitle("订阅管理")
         .navigationBarTitleDisplayMode(.inline)
+        .qlBackButton()
         .refreshable { await load() }
         .task { await load() }
     }
@@ -627,6 +628,7 @@ struct LogListView: View {
         .background(QLTheme.pageBackground.ignoresSafeArea())
         .navigationTitle("任务日志")
         .navigationBarTitleDisplayMode(.inline)
+        .qlBackButton()
         .task { await load() }
     }
 
@@ -670,9 +672,10 @@ struct LogDetailView: View {
         .background(QLTheme.pageBackground.ignoresSafeArea())
         .navigationTitle(file)
         .navigationBarTitleDisplayMode(.inline)
+        .qlBackButton()
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
-                Button { Task { await load() } } label: { Image(systemName: "arrow.clockwise") }
+                Button { Task { await load() } } label: { Image(systemName: "arrow.clockwise") }.foregroundColor(.white)
             }
         }
         .task { await load() }
@@ -742,6 +745,7 @@ struct LoginLogView: View {
         .background(QLTheme.pageBackground)
         .navigationTitle("登录日志")
         .navigationBarTitleDisplayMode(.inline)
+        .qlBackButton()
         .refreshable { await load() }
         .task { await load() }
     }

@@ -54,9 +54,10 @@ struct ScriptListView: View {
         .background(QLTheme.pageBackground)
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
+        .qlBackButton()
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
-                Button { showAddMenu = true } label: { Image(systemName: "plus") }
+                Button { showAddMenu = true } label: { Image(systemName: "plus") }.foregroundColor(.white)
             }
         }
         .confirmationDialog("添加脚本", isPresented: $showAddMenu, titleVisibility: .visible) {
@@ -68,7 +69,7 @@ struct ScriptListView: View {
         }
         .sheet(isPresented: $showNew) {
             NavigationView {
-                ScriptEditorView(directory: path, file: nil, onDone: { Task { await load() } })
+                ScriptEditorView(directory: path, file: nil, onDone: { Task { await load() } }, showsBack: false)
             }
             .environmentObject(app)
         }
@@ -169,6 +170,7 @@ struct ScriptEditorView: View {
     let directory: String
     let file: ScriptFile?
     var onDone: () -> Void = {}
+    var showsBack: Bool = true
 
     @State private var filename = ""
     @State private var content = ""
@@ -214,6 +216,7 @@ struct ScriptEditorView: View {
         .background(QLTheme.pageBackground)
         .navigationTitle(isNew ? "新建脚本" : (file?.name ?? "脚本"))
         .navigationBarTitleDisplayMode(.inline)
+        .qlBackButton(showsBack)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
                 Button {
@@ -221,6 +224,7 @@ struct ScriptEditorView: View {
                 } label: {
                     if saving { ProgressView() } else { Text("保存") }
                 }
+                .foregroundColor(.white)
                 .disabled(saving || loading || (isNew ? filename.isEmpty : false))
             }
         }

@@ -7,6 +7,8 @@ struct OtherView: View {
     @State private var showAvatarPicker = false
     @State private var showNameEditor = false
     @State private var pickedImage: UIImage?
+    @State private var editingServer: ServerConfig?
+    @State private var deletingServer: ServerConfig?
 
     private var displayName: String {
         if !app.nickname.isEmpty { return app.nickname }
@@ -39,6 +41,18 @@ struct OtherView: View {
                 NicknameEditView()
             }
             .environmentObject(app)
+        }
+        .sheet(item: $editingServer) { srv in
+            NavigationView {
+                ServerEditView(editing: srv)
+            }
+            .environmentObject(app)
+        }
+        .alert(item: $deletingServer) { srv in
+            Alert(title: Text("删除服务器"),
+                  message: Text("确定删除「\(srv.name)」吗？本机保存的登录凭据会一并删除。"),
+                  primaryButton: .destructive(Text("删除")) { app.deleteServer(srv) },
+                  secondaryButton: .cancel(Text("取消")))
         }
         .onChange(of: pickedImage) { img in
             if let img = img {
@@ -176,30 +190,56 @@ struct OtherView: View {
                     .padding(.bottom, 10)
 
                 ForEach(app.servers) { srv in
-                    Button {
-                        Task { await app.switchServer(srv) }
-                    } label: {
-                        HStack {
+                    HStack(spacing: 0) {
+                        Button {
+                            Task { await app.switchServer(srv) }
+                        } label: {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(srv.name)
-                                    .font(.system(size: QLTheme.fs(15)))
-                                    .foregroundColor(QLTheme.title)
+                                HStack(spacing: 6) {
+                                    Text(srv.name)
+                                        .font(.system(size: QLTheme.fs(15)))
+                                        .foregroundColor(QLTheme.title)
+                                        .lineLimit(1)
+                                    if srv.id == app.currentServerID {
+                                        Image(systemName: "checkmark.circle.fill")
+                                            .font(.system(size: QLTheme.fs(13)))
+                                            .foregroundColor(QLTheme.primary)
+                                    }
+                                }
                                 Text("\(srv.address) · \(srv.username)")
                                     .font(.caption)
                                     .foregroundColor(QLTheme.desc)
                                     .lineLimit(1)
                             }
-                            Spacer()
-                            if srv.id == app.currentServerID {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .foregroundColor(QLTheme.primary)
-                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
                         }
-                        .padding(.horizontal, 15)
-                        .padding(.vertical, 11)
-                        .contentShape(Rectangle())
+                        .buttonStyle(.plain)
+
+                        Button {
+                            editingServer = srv
+                        } label: {
+                            Image(systemName: "square.and.pencil")
+                                .font(.system(size: QLTheme.fs(16)))
+                                .foregroundColor(QLTheme.primary)
+                                .frame(width: 36, height: 40)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+
+                        Button {
+                            deletingServer = srv
+                        } label: {
+                            Image(systemName: "trash")
+                                .font(.system(size: QLTheme.fs(16)))
+                                .foregroundColor(QLTheme.danger)
+                                .frame(width: 36, height: 40)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
+                    .padding(.horizontal, 15)
+                    .padding(.vertical, 8)
                     QLDivider(inset: 15)
                 }
 
@@ -228,6 +268,8 @@ struct OtherView: View {
 struct ServerEditView: View {
     @EnvironmentObject var app: AppState
     @Environment(\.dismiss) private var dismiss
+    /// 传入表示编辑已有服务器；nil 表示新增
+    var editing: ServerConfig? = nil
 
     @State private var name = ""
     @State private var address = ""
@@ -236,6 +278,9 @@ struct ServerEditView: View {
     @State private var remember = true
     @State private var errorText: String?
     @State private var busy = false
+    @State private var loaded = false
+
+    private var isEditing: Bool { editing != nil }
 
     var body: some View {
         ScrollView {
@@ -249,7 +294,7 @@ struct ServerEditView: View {
                         Divider()
                         field("账号", text: $username)
                         Divider()
-                        SecureField("密码", text: $password)
+                        SecureField(isEditing ? "新密码（留空表示不修改）" : "密码", text: $password)
                         Toggle("记住密码", isOn: $remember)
                             .tint(QLTheme.primary)
                     }
@@ -268,7 +313,7 @@ struct ServerEditView: View {
                 } label: {
                     HStack {
                         Spacer()
-                        if busy { ProgressView() } else { Text("登录并保存").bold() }
+                        if busy { ProgressView() } else { Text(isEditing ? "保存" : "登录并保存").bold() }
                         Spacer()
                     }
                     .padding(.vertical, 12)
@@ -276,16 +321,27 @@ struct ServerEditView: View {
                     .foregroundColor(.white)
                     .cornerRadius(10)
                 }
-                .disabled(busy || address.isEmpty || username.isEmpty || password.isEmpty)
+                .disabled(busy || address.isEmpty || username.isEmpty || (!isEditing && password.isEmpty))
             }
             .padding(15)
         }
         .background(QLTheme.pageBackground)
-        .navigationTitle("添加服务器")
+        .navigationTitle(isEditing ? "编辑服务器" : "添加服务器")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .navigationBarLeading) {
                 Button("取消") { dismiss() }.foregroundColor(.white)
+            }
+        }
+        .onAppear {
+            guard !loaded else { return }
+            loaded = true
+            if let srv = editing {
+                name = srv.name
+                address = srv.address
+                username = srv.username
+                password = ""
+                remember = app.savedPassword(for: srv.id) != nil
             }
         }
     }
@@ -304,6 +360,17 @@ struct ServerEditView: View {
     private func loginAndSave() async {
         busy = true
         errorText = nil
+        if let srv = editing {
+            let ok = await app.updateServer(srv, name: name, address: address,
+                                            username: username, password: password)
+            busy = false
+            if ok {
+                dismiss()
+            } else {
+                errorText = app.loginError ?? "保存失败"
+            }
+            return
+        }
         let ok = await app.login(address: address, username: username, password: password,
                                  code: nil, remember: remember,
                                  serverName: name.isEmpty ? nil : name)

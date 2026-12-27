@@ -449,6 +449,7 @@ struct CronDetailView: View {
     @State private var loading = false
     @State private var message: String?
     @State private var showEditor = false
+    @State private var pendingConfirm: String?
     var onChanged: () -> Void = {}
 
     init(cron: Cron, onChanged: @escaping () -> Void = {}) {
@@ -458,7 +459,7 @@ struct CronDetailView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 12) {
+            VStack(spacing: 14) {
                 infoCard
                 if let message = message {
                     ErrorBanner(text: message)
@@ -467,6 +468,7 @@ struct CronDetailView: View {
                         .cornerRadius(10)
                 }
                 actionCard
+                deleteCard
             }
             .padding(15)
         }
@@ -489,7 +491,55 @@ struct CronDetailView: View {
             }
             .environmentObject(app)
         }
+        .confirmationDialog(confirmTitle,
+                            isPresented: Binding(get: { pendingConfirm != nil },
+                                                 set: { if !$0 { pendingConfirm = nil } }),
+                            titleVisibility: .visible) {
+            Button(confirmButton) {
+                let name = pendingConfirm
+                pendingConfirm = nil
+                guard let name = name else { return }
+                if name == "delete" {
+                    Task { await deleteCron() }
+                } else {
+                    Task { await action(name) }
+                }
+            }
+            Button("取消", role: .cancel) { pendingConfirm = nil }
+        } message: {
+            Text(confirmMessage)
+        }
         .task { await reload() }
+    }
+
+    private var confirmTitle: String {
+        switch pendingConfirm ?? "" {
+        case "run": return "确认立即运行？"
+        case "stop": return "确认停止任务？"
+        case "enable": return "确认启用任务？"
+        case "disable": return "确认禁用任务？"
+        case "pin": return "确认置顶？"
+        case "unpin": return "确认取消置顶？"
+        case "delete": return "确认删除任务？"
+        default: return "确认操作？"
+        }
+    }
+
+    private var confirmMessage: String {
+        switch pendingConfirm ?? "" {
+        case "run": return "将立即运行「\(cron.name)」"
+        case "stop": return "将停止正在运行的「\(cron.name)」"
+        case "enable": return "启用后按定时规则自动运行"
+        case "disable": return "禁用后定时规则不再触发"
+        case "pin": return "置顶后显示在列表最前面"
+        case "unpin": return "取消后不再置顶显示"
+        case "delete": return "删除「\(cron.name)」后无法恢复"
+        default: return ""
+        }
+    }
+
+    private var confirmButton: String {
+        pendingConfirm == "delete" ? "删除" : "确定"
     }
 
     private var infoCard: some View {
@@ -513,17 +563,17 @@ struct CronDetailView: View {
     private var actionCard: some View {
         QLCard {
             VStack(spacing: 0) {
-                actionRow("立即运行", "bolt.fill") { Task { await action("run") } }
+                actionRow("立即运行", "bolt.fill") { pendingConfirm = "run" }
                 QLDivider(inset: 15)
-                actionRow("停止任务", "stop.fill") { Task { await action("stop") } }
+                actionRow("停止任务", "stop.fill") { pendingConfirm = "stop" }
                 QLDivider(inset: 15)
                 actionRow(cron.isDisabled ? "启用任务" : "禁用任务",
                           cron.isDisabled ? "play.circle" : "pause.circle") {
-                    Task { await action(cron.isDisabled ? "enable" : "disable") }
+                    pendingConfirm = cron.isDisabled ? "enable" : "disable"
                 }
                 QLDivider(inset: 15)
                 actionRow(cron.isPinned ? "取消置顶" : "置顶", "pin") {
-                    Task { await action(cron.isPinned ? "unpin" : "pin") }
+                    pendingConfirm = cron.isPinned ? "unpin" : "pin"
                 }
                 QLDivider(inset: 15)
                 NavigationLink(destination: CronLogView(cronID: cron.id, name: cron.name)) {
@@ -538,13 +588,35 @@ struct CronDetailView: View {
                             .foregroundColor(QLTheme.hint)
                     }
                     .padding(.horizontal, 15)
-                    .padding(.vertical, 12)
+                    .padding(.vertical, 16)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                QLDivider(inset: 15)
-                actionRow("删除任务", "trash", tint: QLTheme.danger) { Task { await deleteCron() } }
             }
         }
+    }
+
+    /// 删除按钮单独一张卡片，和「查看日志」拉开距离，避免误触
+    private var deleteCard: some View {
+        Button {
+            pendingConfirm = "delete"
+        } label: {
+            HStack {
+                Spacer()
+                Image(systemName: "trash")
+                    .font(.system(size: QLTheme.fs(15)))
+                    .foregroundColor(QLTheme.danger)
+                Text("删除任务")
+                    .font(.system(size: QLTheme.fs(16), weight: .medium))
+                    .foregroundColor(QLTheme.danger)
+                Spacer()
+            }
+            .padding(.vertical, 15)
+            .background(QLTheme.cardBackground)
+            .cornerRadius(10)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private func actionRow(_ title: String, _ icon: String, tint: Color = QLTheme.primary,
@@ -556,7 +628,7 @@ struct CronDetailView: View {
                 Spacer()
             }
             .padding(.horizontal, 15)
-            .padding(.vertical, 12)
+            .padding(.vertical, 16)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

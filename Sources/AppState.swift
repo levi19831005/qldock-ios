@@ -140,7 +140,8 @@ final class AppState: ObservableObject {
         var s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if s.isEmpty { return s }
         if !s.lowercased().hasPrefix("http://") && !s.lowercased().hasPrefix("https://") {
-            s = "http://" + s
+            // 端口 443 默认按 https 处理，其余默认 http
+            s = (s.hasSuffix(":443") ? "https://" : "http://") + s
         }
         while s.hasSuffix("/") { s.removeLast() }
         return s
@@ -331,15 +332,97 @@ final class AppState: ObservableObject {
 
     @MainActor
     func deleteServer(_ srv: ServerConfig) {
+        let wasCurrent = currentServerID == srv.id
         KeychainStore.delete(account: tokenAccount(srv.id))
         KeychainStore.delete(account: passAccount(srv.id))
         servers.removeAll { $0.id == srv.id }
-        if currentServerID == srv.id {
-            currentServerID = servers.first?.id
+        saveServers()
+        guard wasCurrent else { return }
+        if let next = servers.first {
+            // 删除的是当前账号：自动切到剩下的第一个服务器
+            currentServerID = next.id
+            saveServers()
+            Task { await switchServer(next) }
+        } else {
+            currentServerID = nil
+            saveServers()
             client = nil
             isLoggedIn = false
+            twoFactorRequired = false
             username = ""
+            loginError = nil
         }
-        saveServers()
+    }
+
+    /// 编辑已保存的服务器：只改备注时不重新登录；改了地址/账号/密码则重新登录并更新令牌
+    @MainActor
+    @discardableResult
+    func updateServer(_ srv: ServerConfig, name: String, address: String, username: String, password: String?) async -> Bool {
+        loginError = nil
+        let normalized = normalizeAddress(address)
+        guard let url = URL(string: normalized), url.host != nil else {
+            loginError = "面板地址无效，例如 http://192.168.1.10:5700"
+            return false
+        }
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        var updated = srv
+        updated.name = trimmedName.isEmpty ? hostName(normalized) : trimmedName
+
+        let newPassword = password?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let connectionChanged = normalized != srv.address || username != srv.username || !newPassword.isEmpty
+
+        if !connectionChanged {
+            if let idx = servers.firstIndex(where: { $0.id == srv.id }) {
+                servers[idx] = updated
+                saveServers()
+            }
+            return true
+        }
+
+        let pwd = newPassword.isEmpty ? (savedPassword(for: srv.id) ?? "") : newPassword
+        guard !pwd.isEmpty else {
+            loginError = "修改地址或账号需要输入登录密码"
+            return false
+        }
+
+        busy = true
+        defer { busy = false }
+
+        let c = APIClient(baseURL: url)
+        do {
+            let res = try await c.login(username: username, password: pwd)
+            let token = J.str(res["token"])
+            guard !token.isEmpty else {
+                throw APIError.server(code: 400, message: "登录响应中没有 token")
+            }
+            c.token = token
+            updated.address = normalized
+            updated.username = username
+            if let idx = servers.firstIndex(where: { $0.id == srv.id }) {
+                servers[idx] = updated
+            }
+            KeychainStore.write(token, account: tokenAccount(srv.id))
+            if !newPassword.isEmpty {
+                KeychainStore.write(newPassword, account: passAccount(srv.id))
+            }
+            saveServers()
+            if currentServerID == srv.id {
+                client = c
+                self.username = username
+                isLoggedIn = true
+                twoFactorRequired = false
+            }
+            return true
+        } catch APIError.twoFactorRequired {
+            loginError = "该账号开启了两步验证，请先退出后在登录页输入动态码，再修改连接信息"
+            return false
+        } catch {
+            if case APIError.unauthorized = error {
+                loginError = "账号或密码错误，或需要动态码"
+            } else {
+                loginError = error.localizedDescription
+            }
+            return false
+        }
     }
 }

@@ -491,55 +491,19 @@ struct CronDetailView: View {
             }
             .environmentObject(app)
         }
-        .confirmationDialog(confirmTitle,
+        .confirmationDialog("确认删除任务？",
                             isPresented: Binding(get: { pendingConfirm != nil },
                                                  set: { if !$0 { pendingConfirm = nil } }),
                             titleVisibility: .visible) {
-            Button(confirmButton) {
-                let name = pendingConfirm
+            Button("删除", role: .destructive) {
                 pendingConfirm = nil
-                guard let name = name else { return }
-                if name == "delete" {
-                    Task { await deleteCron() }
-                } else {
-                    Task { await action(name) }
-                }
+                Task { await deleteCron() }
             }
             Button("取消", role: .cancel) { pendingConfirm = nil }
         } message: {
-            Text(confirmMessage)
+            Text("删除「\(cron.name)」后无法恢复")
         }
         .task { await reload() }
-    }
-
-    private var confirmTitle: String {
-        switch pendingConfirm ?? "" {
-        case "run": return "确认立即运行？"
-        case "stop": return "确认停止任务？"
-        case "enable": return "确认启用任务？"
-        case "disable": return "确认禁用任务？"
-        case "pin": return "确认置顶？"
-        case "unpin": return "确认取消置顶？"
-        case "delete": return "确认删除任务？"
-        default: return "确认操作？"
-        }
-    }
-
-    private var confirmMessage: String {
-        switch pendingConfirm ?? "" {
-        case "run": return "将立即运行「\(cron.name)」"
-        case "stop": return "将停止正在运行的「\(cron.name)」"
-        case "enable": return "启用后按定时规则自动运行"
-        case "disable": return "禁用后定时规则不再触发"
-        case "pin": return "置顶后显示在列表最前面"
-        case "unpin": return "取消后不再置顶显示"
-        case "delete": return "删除「\(cron.name)」后无法恢复"
-        default: return ""
-        }
-    }
-
-    private var confirmButton: String {
-        pendingConfirm == "delete" ? "删除" : "确定"
     }
 
     private var infoCard: some View {
@@ -563,17 +527,17 @@ struct CronDetailView: View {
     private var actionCard: some View {
         QLCard {
             VStack(spacing: 0) {
-                actionRow("立即运行", "bolt.fill") { pendingConfirm = "run" }
+                actionRow("立即运行", "bolt.fill") { Task { await action("run") } }
                 QLDivider(inset: 15)
-                actionRow("停止任务", "stop.fill") { pendingConfirm = "stop" }
+                actionRow("停止任务", "stop.fill") { Task { await action("stop") } }
                 QLDivider(inset: 15)
                 actionRow(cron.isDisabled ? "启用任务" : "禁用任务",
                           cron.isDisabled ? "play.circle" : "pause.circle") {
-                    pendingConfirm = cron.isDisabled ? "enable" : "disable"
+                    Task { await action(cron.isDisabled ? "enable" : "disable") }
                 }
                 QLDivider(inset: 15)
                 actionRow(cron.isPinned ? "取消置顶" : "置顶", "pin") {
-                    pendingConfirm = cron.isPinned ? "unpin" : "pin"
+                    Task { await action(cron.isPinned ? "unpin" : "pin") }
                 }
                 QLDivider(inset: 15)
                 NavigationLink(destination: CronLogView(cronID: cron.id, name: cron.name)) {

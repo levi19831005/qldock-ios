@@ -7,6 +7,10 @@ struct DashboardView: View {
     @State private var data = DashboardData()
     @State private var loading = false
     @State private var errorText: String?
+    /// 面板不支持 /api/dashboard（青龙 < 2.21 或精简版）时置真，后续不再请求
+    @State private var dashboardUnsupported = false
+    /// 回退到任务统计时的说明
+    @State private var legacyNote: String?
 
     var body: some View {
         ScrollView {
@@ -24,6 +28,14 @@ struct DashboardView: View {
 
                 if !data.metrics.isEmpty {
                     overviewCard
+                }
+                if let legacyNote = legacyNote {
+                    Text(legacyNote)
+                        .font(.caption)
+                        .foregroundColor(QLTheme.desc)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 4)
                 }
                 if !data.trend.isEmpty {
                     trendCard
@@ -148,6 +160,12 @@ struct DashboardView: View {
         }
     }
 
+    private func isNotFound(_ error: Error) -> Bool {
+        if case APIError.http(let status, _) = error { return status == 404 }
+        if case APIError.server(let code, _) = error { return code == 404 }
+        return false
+    }
+
     @MainActor
     private func load() async {
         guard app.isLoggedIn else { return }
@@ -156,36 +174,49 @@ struct DashboardView: View {
         let api = app.api
         var d = DashboardData()
 
-        do {
-            let overview = try await api.dashboard("overview")
-            d.metrics = DashboardParser.metrics(from: overview)
-        } catch {
-            if case APIError.unauthorized = error { app.sessionExpired() }
-            if errorText == nil { errorText = error.localizedDescription }
+        // 1) 新版面板（青龙 2.21+）的仪表盘接口
+        if !dashboardUnsupported {
+            do {
+                let overview = try await api.dashboard("overview")
+                d.metrics = DashboardParser.metrics(from: overview)
+            } catch {
+                if case APIError.unauthorized = error { app.sessionExpired() }
+                if isNotFound(error) {
+                    // 面板没有该接口：静默回退，不再报 404
+                    dashboardUnsupported = true
+                } else if errorText == nil {
+                    errorText = error.localizedDescription
+                }
+            }
         }
 
-        if let sys = try? await api.dashboard("system") {
-            d.system = DashboardParser.system(from: sys)
+        if !dashboardUnsupported {
+            if let sys = try? await api.dashboard("system") {
+                d.system = DashboardParser.system(from: sys)
+            }
+            if let trend = try? await api.dashboard("trend") {
+                d.trend = DashboardParser.trend(from: trend)
+            }
+            if let runtime = try? await api.dashboard("runtime") {
+                d.running = DashboardParser.running(from: runtime)
+            }
+            if let topTime = try? await api.dashboard("top-time") {
+                d.topTime = DashboardParser.topTime(from: topTime)
+            }
+            if let topCount = try? await api.dashboard("top-count") {
+                d.topCount = DashboardParser.topCount(from: topCount)
+            }
+            if let labels = try? await api.dashboard("labels") {
+                d.labels = DashboardParser.labels(from: labels)
+            }
         }
+
+        // 系统资源：旧面板走 /api/system
         if d.system.isEmpty, let sys = try? await api.system() {
             d.system = DashboardParser.system(from: sys)
         }
-        if let trend = try? await api.dashboard("trend") {
-            d.trend = DashboardParser.trend(from: trend)
-        }
-        if let runtime = try? await api.dashboard("runtime") {
-            d.running = DashboardParser.running(from: runtime)
-        }
-        if let topTime = try? await api.dashboard("top-time") {
-            d.topTime = DashboardParser.topTime(from: topTime)
-        }
-        if let topCount = try? await api.dashboard("top-count") {
-            d.topCount = DashboardParser.topCount(from: topCount)
-        }
-        if let labels = try? await api.dashboard("labels") {
-            d.labels = DashboardParser.labels(from: labels)
-        }
 
+        // 2) 回退：用任务列表生成概览 / 运行中 / 标签统计
         if d.metrics.isEmpty {
             do {
                 let crons = try await api.fetchCrons()
@@ -197,10 +228,29 @@ struct DashboardView: View {
                     Metric(title: "已禁用", value: "\(list.count - enabled)", icon: "pause.circle.fill"),
                     Metric(title: "置顶", value: "\(list.filter { $0.isPinned }.count)", icon: "pin.fill")
                 ]
+                if d.running.isEmpty {
+                    d.running = list.filter { $0.isRunning }.map {
+                        RunningTask(name: $0.name.isEmpty ? "未命名任务" : $0.name, detail: $0.command)
+                    }
+                }
+                if d.labels.isEmpty {
+                    var counts: [String: Int] = [:]
+                    for c in list {
+                        for l in c.labels { counts[l, default: 0] += 1 }
+                    }
+                    d.labels = counts.sorted { $0.value > $1.value }.map {
+                        RankItem(name: $0.key, value: "\($0.value)")
+                    }
+                }
+                if dashboardUnsupported {
+                    legacyNote = "当前面板未提供 /api/dashboard 接口（青龙 2.21 起支持），已改用任务数据生成概览。"
+                }
             } catch {
                 if case APIError.unauthorized = error { app.sessionExpired() }
                 if errorText == nil { errorText = error.localizedDescription }
             }
+        } else {
+            legacyNote = nil
         }
 
         data = d
